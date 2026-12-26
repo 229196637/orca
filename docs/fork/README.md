@@ -89,4 +89,4 @@ $env:ORCA_USER_DATA_PATH = $userData
 & ".\dist\win-unpacked\Orca.exe" --user-data-dir="$userData"
 ```
 
-The portable build omits `app-update.yml` (`publish: null`), so upstream auto-updates will never overwrite your fork binary.
+The portable build disables updater startup, release checks, and Windows bridge updates in the app. It also omits `app-update.yml` (`publish: null`).

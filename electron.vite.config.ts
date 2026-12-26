@@ -234,6 +234,8 @@ export const electronViteConfig: UserConfig = {
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
       ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      // [orca-fork:disable-updater]
+      ORCA_FORK_PORTABLE_BUILD: JSON.stringify(process.env.ORCA_FORK_PORTABLE_BUILD === '1'),
       ...DARK_BUILD_DEFINES
     },
     resolve: {

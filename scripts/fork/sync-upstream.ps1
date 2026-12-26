@@ -23,6 +23,10 @@ $ErrorActionPreference = 'Stop'
 
 $UpstreamUrl = 'https://github.com/stablyai/orca.git'
 $ExpectedHookFiles = @(
+  'electron.vite.config.ts',
+  'src/main/updater/checks/update-checks.ts',
+  'src/main/updater/lifecycle/updater-setup.ts',
+  'src/main/updater/windows-bridge-onehop/startup.ts',
   'src/main/ipc/pty/host-env/assembly.ts',
   'src/main/ipc/pty/spawn/spawn-resume.ts',
   'src/main/runtime/agent-session/environment/structured-agent-launch-env.ts',
@@ -156,7 +160,7 @@ if ($LASTEXITCODE -ne 0) {
   Write-Host ''
   Write-Warning "[sync-upstream] Conflicts occurred during git $Mode upstream/main!"
   Write-Host '  1. Inspect conflicted files:  git status'
-  Write-Host '  2. Keep our minimal // [orca-fork:windows-system-proxy] hooks when resolving conflicts.'
+  Write-Host '  2. Keep the // [orca-fork:...] hooks when resolving conflicts.'
   if ($Mode -eq 'merge') {
     Write-Host '  3. Finish merge:              git add <files> ; git commit'
     Write-Host "  4. Or abort & restore:        git merge --abort ; git reset --hard $backupBranch"
@@ -194,7 +198,7 @@ Write-Host "[sync-upstream] All $($ExpectedHookFiles.Count) fork hook files veri
 if (-not $SkipChecks) {
   $env:ORCA_BACKGROUND_LAUNCH = '1'
   Write-Host '[sync-upstream] Running fork unit tests, typecheck (node + web), and import-boundary check...'
-  & pnpm test src/main/fork/windows-system-proxy/windows-system-proxy.test.ts src/shared/fork/composer-mentions/composer-mentions.test.ts --maxWorkers=2
+  & pnpm test src/main/fork/windows-system-proxy/windows-system-proxy.test.ts src/shared/fork/composer-mentions/composer-mentions.test.ts src/main/fork/disable-updater/disable-updater.test.ts --maxWorkers=2
   if ($LASTEXITCODE -ne 0) {
     throw 'Fork unit tests failed after upstream sync.'
   }

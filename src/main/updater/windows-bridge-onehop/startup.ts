@@ -1,5 +1,6 @@
 // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
 import { app } from 'electron'
+import { isForkUpdaterDisabled } from '../../fork/disable-updater'
 import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
@@ -34,6 +35,10 @@ export async function runWindowsBridgeOneHopStartup(
   try {
     const userDataPath = getCanonicalUserDataPath()
     const currentVersion = app.getVersion()
+    // [orca-fork:disable-updater]
+    if (isForkUpdaterDisabled(currentVersion)) {
+      return 'continue'
+    }
     const nativeSettings = state.nativeSettings
     if (!nativeSettings) {
       return 'continue'

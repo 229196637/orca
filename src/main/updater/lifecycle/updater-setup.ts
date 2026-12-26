@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import type { BrowserWindow } from 'electron'
+import { isForkUpdaterDisabled } from '../../fork/disable-updater'
 import type { ReleaseBuild, ReleaseChannel } from '../../../shared/updater/release-channel'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { ReleaseBuildListOptions } from '../releases/updater-release-build-cache'
@@ -173,6 +174,10 @@ export class UpdaterSetup {
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
+    // [orca-fork:disable-updater]
+    if (isForkUpdaterDisabled(app.getVersion())) {
+      return []
+    }
     return this.updater.chosenBuilds.list(channel, options)
   }
 
@@ -200,6 +205,10 @@ export class UpdaterSetup {
       opts?.getMainWindow ?? (mainWindow ? () => mainWindow : status.getMainWindow)
     )
     settings.connect(opts ?? {})
+    // [orca-fork:disable-updater]
+    if (isForkUpdaterDisabled(app.getVersion())) {
+      return
+    }
     nudges.connectStore(opts ?? {})
     requiredRestart.connect(opts?.teamRestart)
     preparation.connect(opts ?? {})

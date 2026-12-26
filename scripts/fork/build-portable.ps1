@@ -93,6 +93,7 @@ $forkVersion = if ($VersionSuffix) { "$baseVersion-$VersionSuffix" } else { $bas
 
 $env:ORCA_BACKGROUND_LAUNCH = '1'
 $env:ORCA_LOCAL_BUILD_VERSION = $forkVersion
+$env:ORCA_FORK_PORTABLE_BUILD = '1'
 Write-Host "[build-portable] Fork build version: $forkVersion"
 
 function Invoke-Step {
@@ -136,7 +137,7 @@ if (-not (Test-Path $exePath)) {
 $appUpdateYml = Join-Path $repoRoot 'dist\win-unpacked\resources\app-update.yml'
 if (Test-Path $appUpdateYml) {
   Remove-Item -Path $appUpdateYml -Force
-  Write-Host '[build-portable] Removed resources\app-update.yml so upstream auto-updater stays disabled.'
+  Write-Host '[build-portable] Removed resources\app-update.yml.'
 }
 
 $isolatedUserData = Join-Path $env:LOCALAPPDATA 'OrcaForkUserData'
@@ -146,7 +147,7 @@ Write-Host '====================================================================
 Write-Host '[build-portable] SUCCESS!'
 Write-Host "  Portable EXE : $exePath"
 Write-Host "  Version      : $forkVersion"
-Write-Host '  Auto-update  : disabled (publish=null, no app-update.yml)'
+Write-Host '  Auto-update  : disabled in the fork runtime'
 Write-Host ''
 Write-Host '  Safe isolated launch (does NOT touch official %APPDATA%\Orca):'
 Write-Host "    `$env:ORCA_USER_DATA_PATH = `"$isolatedUserData`""

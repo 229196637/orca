@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { isForkUpdaterDisabled } from '../../fork/disable-updater'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -55,6 +56,10 @@ export class UpdateChecks {
 
   /** Returns false when the check was deferred instead of launched, so timer-driven callers can re-arm. */
   runInBackground(nudgeId: string | null = this.updater.nudges.getPendingId()): boolean {
+    // [orca-fork:disable-updater]
+    if (app.isPackaged && isForkUpdaterDisabled(app.getVersion())) {
+      return false
+    }
     const {
       settings,
       feed,
@@ -164,7 +169,8 @@ export class UpdateChecks {
     ) {
       return
     }
-    if (!app.isPackaged) {
+    // [orca-fork:disable-updater]
+    if (!app.isPackaged || isForkUpdaterDisabled(app.getVersion())) {
       status.send({ state: 'not-available', userInitiated: true })
       return
     }
