@@ -25,6 +25,7 @@ import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
 import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { resolveStructuredSessionMentions } from '@/fork/composer-mentions/resolve-session-mention-prompt' // [orca-fork:composer-mentions]
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
@@ -112,9 +113,14 @@ export async function dispatchNativeChatStructuredComposerText(
       return { ...command, revealsTranscript: false }
     }
   }
+  // [orca-fork:composer-mentions] expand inline @session mentions into bounded context
+  const resolvedPrompt = await resolveStructuredSessionMentions(
+    prompt,
+    transport.runtimeEnvironmentId
+  )
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
-    prompt,
+    resolvedPrompt,
     attachments.map(({ path }) => ({ path, previewUri: '' })),
     skills
   )
@@ -141,8 +147,8 @@ export async function dispatchNativeChatStructuredComposerText(
   const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
   const admission =
     Object.keys(request).length > 0
-      ? transport.send(prompt, attachments, request)
-      : transport.send(prompt, attachments)
+      ? transport.send(resolvedPrompt, attachments, request) // [orca-fork:composer-mentions]
+      : transport.send(resolvedPrompt, attachments) // [orca-fork:composer-mentions]
   if (admission instanceof Promise) {
     onPending?.()
   }

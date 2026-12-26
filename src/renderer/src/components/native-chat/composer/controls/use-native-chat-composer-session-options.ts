@@ -9,6 +9,7 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import { usePublishForkPtySessionOptions } from '@/fork/composer-mentions/fork-pty-session-options' // [orca-fork:composer-mentions]
 
 type ComposerSessionOptionsArgs = Pick<
   NativeChatComposerProps,
@@ -79,13 +80,16 @@ export function useNativeChatComposerSessionOptions({
     },
     [agent, onSwitchToTerminal]
   )
+  const surface = structuredTransport?.optionsSurface ?? pty.surface
+  const snapshot = structuredTransport?.optionSnapshot ?? pty.snapshot
+  usePublishForkPtySessionOptions(terminalTabId, surface, snapshot) // [orca-fork:composer-mentions]
   return {
     ptyCommandRouting: {
       isDispatchingSessionOption: isDispatching,
       sessionOptionsSurface: pty.surface,
       onCommandSent
     },
-    surface: structuredTransport?.optionsSurface ?? pty.surface,
-    snapshot: structuredTransport?.optionSnapshot ?? pty.snapshot
+    surface,
+    snapshot
   }
 }

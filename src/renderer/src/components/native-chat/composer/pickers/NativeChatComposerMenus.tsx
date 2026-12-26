@@ -1,6 +1,10 @@
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { NativeChatMentionMenu, NativeChatPickerMenu } from './NativeChatAutocompleteMenus'
+import {
+  ForkMentionMenu,
+  useShouldRenderForkMentionMenu
+} from '@/fork/composer-mentions/ForkMentionMenu' // [orca-fork:composer-mentions]
 import type { NativeChatMentionFiles } from './use-native-chat-mention-files'
 
 /** The open `/` or `@` list above a composer. */
@@ -23,6 +27,7 @@ export function NativeChatComposerMenus({
   onChooseMention: (path: string) => void
   onHoverMention?: (index: number) => void
 }): React.JSX.Element | null {
+  const useForkMentionMenu = useShouldRenderForkMentionMenu() // [orca-fork:composer-mentions]
   if (autocomplete.mode === 'slash') {
     return (
       <NativeChatPickerMenu
@@ -35,8 +40,9 @@ export function NativeChatComposerMenus({
     )
   }
   if (autocomplete.mode === 'mention') {
+    const MentionMenu = useForkMentionMenu ? ForkMentionMenu : NativeChatMentionMenu // [orca-fork:composer-mentions]
     return (
-      <NativeChatMentionMenu
+      <MentionMenu
         mention={mention}
         activeIndex={activeIndex}
         listboxId={listboxId}

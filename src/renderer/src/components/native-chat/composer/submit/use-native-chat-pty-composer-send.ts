@@ -43,6 +43,7 @@ import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
 } from '../../session/options/terminal/use-native-chat-local-command-answer'
+import { resolvePtySessionMentions } from '@/fork/composer-mentions/resolve-session-mention-prompt' // [orca-fork:composer-mentions]
 
 /** How a terminal chat delivers a send: slash-like text alone is typed as a command; anything with images is a message. */
 export function nativeChatPtySendRoute(
@@ -107,6 +108,9 @@ export function useNativeChatPtyComposerSend(args: {
       text = retry
         ? resolveNativeChatPastedText(args.draftScopeKey, text)
         : serializeNativeChatAgentReferences(text, submitted.document, submitted.pastedTextFiles)
+      if (!retry && classification === 'chat') {
+        text = resolvePtySessionMentions(text) // [orca-fork:composer-mentions]
+      }
       // Quoted once into the sent text; a retry resends that text and never reads the current reply.
       const route = nativeChatPtySendRoute(classification, imagePaths.length)
       // Only a message carries the reply; a real command keeps it for the next message.

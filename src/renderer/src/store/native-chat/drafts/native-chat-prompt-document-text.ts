@@ -12,6 +12,11 @@ import {
   botMentionText,
   promptDocument
 } from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
+import {
+  SESSION_MENTION_NODE,
+  expandSessionMentionNodes,
+  sessionMentionText
+} from '../../../../../shared/fork/composer-mentions/session-mention-token' // [orca-fork:composer-mentions]
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
@@ -36,6 +41,9 @@ export function promptLeafString(
   if (type === BOT_MENTION_NODE) {
     return botMentionText(attrs)
   }
+  if (type === SESSION_MENTION_NODE) {
+    return sessionMentionText(attrs) // [orca-fork:composer-mentions]
+  }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
 }
 
@@ -54,8 +62,10 @@ export function restorePromptBotMentions(document: JSONContent): JSONContent {
       if (node?.type !== 'text' || typeof node.text !== 'string' || !node.text) {
         return [node]
       }
-      const parts = botMentionContent(node.text)
-      if (!parts.some((part) => part.type === BOT_MENTION_NODE)) {
+      const parts = expandSessionMentionNodes(botMentionContent(node.text)) // [orca-fork:composer-mentions]
+      if (
+        !parts.some((part) => part.type === BOT_MENTION_NODE || part.type === SESSION_MENTION_NODE)
+      ) {
         return [node]
       }
       upgraded = true
@@ -81,15 +91,14 @@ export function promptTextContent(text: string): JSONContent {
   return promptDocument(text, (line) =>
     splitImageReferences(line).flatMap((part) =>
       typeof part === 'string'
-        ? part
-            .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-            .flatMap((piece, index): JSONContent[] =>
+        ? part.split(NATIVE_CHAT_PASTED_TEXT_TOKEN).flatMap(
+            (piece, index): JSONContent[] =>
               piece === ''
                 ? []
                 : index % 2 === 1
                   ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                  : botMentionContent(piece)
-            )
+                  : expandSessionMentionNodes(botMentionContent(piece)) // [orca-fork:composer-mentions]
+          )
         : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
     )
   )

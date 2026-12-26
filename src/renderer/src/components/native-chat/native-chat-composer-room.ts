@@ -35,6 +35,8 @@ import {
 } from './composer/pickers/use-native-chat-mention-files'
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
+import { isForkSpacedMentionQuery } from '../../../../shared/fork/composer-mentions/mention-query-router' // [orca-fork:composer-mentions]
+import { hasCachedForkTitleMatch } from '@/fork/composer-mentions/session-mention-registry' // [orca-fork:composer-mentions]
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 
 const memberOf = (room: NativeChatComposerRoom | undefined, value: string) =>
@@ -49,8 +51,11 @@ export function useNativeChatMentionNameMatches(
 ): ((query: string) => boolean) | undefined {
   const botChatRoom = useContext(NativeChatBotChatRoomContext)
   const mentions = (ownRoom ?? botChatRoom)?.mentions
+  // [orca-fork:composer-mentions] keep @会话:/@模型: and cached session/model titles open across spaces
   return useMemo(
-    () => (mentions ? (query: string) => nativeChatRoomNameMatches(mentions, query) : undefined),
+    () => (query: string) =>
+      isForkSpacedMentionQuery(query, hasCachedForkTitleMatch) ||
+      (mentions ? nativeChatRoomNameMatches(mentions, query) : false),
     [mentions]
   )
 }

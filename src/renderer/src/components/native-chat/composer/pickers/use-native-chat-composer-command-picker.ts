@@ -16,6 +16,7 @@ import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isNativeChatSideChatCommand } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+import type { ForkComposerPickerMeta } from '@/fork/composer-mentions/use-fork-composer-mentions' // [orca-fork:composer-mentions]
 
 type PickerArgs = Parameters<typeof useNativeChatPickerState>[0]
 type ResumeArgs = Parameters<typeof useNativeChatResumeCommand>[0]
@@ -41,7 +42,7 @@ export function useNativeChatComposerCommandPicker(
       room: NativeChatComposerRoom | undefined
     }
 ): {
-  picker: NativeChatPickerState
+  picker: NativeChatPickerState & { forkMeta?: ForkComposerPickerMeta } // [orca-fork:composer-mentions]
   orcaCommands: NativeChatResumeCommand
   /** Send opens a `/btw` or `/side` draft as a side chat, so the editor shows it as one. */
   sideChat: boolean
@@ -117,7 +118,14 @@ export function useNativeChatComposerCommandPicker(
     },
     [complete, textareaRef]
   )
-  const picker = { ...listed, completeItem }
+  // [orca-fork:composer-mentions] expose composer refs/transport to fork mention wrapper
+  const forkMeta: ForkComposerPickerMeta = {
+    agent,
+    isComposing: pickerArgs.isComposing,
+    ...editor,
+    structuredTransport
+  }
+  const picker = { ...listed, completeItem, forkMeta }
   const resume = useNativeChatResumeCommand({
     structuredTransport,
     agent,
