@@ -28,6 +28,8 @@ import {
   rankForkModelCandidates,
   type ForkModelMentionCandidate
 } from './model-mention-ranking'
+import { cleanForkSessionTitle } from './session-title-formatter'
+import { modelPickerSections } from '../../agent-session/options/model-catalog/legacy-agent-models'
 
 describe('mention-query-router', () => {
   it('routes explicit session and model prefixes (ASCII and fullwidth colons)', () => {
@@ -270,5 +272,192 @@ describe('model-mention-ranking', () => {
     expect(claudeMax).toHaveLength(1)
     expect(claudeMax[0].modelId).toBe('claude-sonnet-4-6')
     expect(claudeMax[0].effort).toBe('max')
+  })
+
+  it('preserves native catalog order without alphabetical scrambling and includes all enabled harnesses', () => {
+    const multiHarness: ForkModelMentionCandidate[] = [
+      {
+        key: 'antigravity:gemini-neon',
+        agent: 'antigravity',
+        agentLabel: 'Antigravity',
+        modelId: 'gemini-neon',
+        label: 'Gemini Neon',
+        isActiveProvider: true,
+        isCurrent: true,
+        harnessIndex: 0,
+        catalogIndex: 0
+      },
+      {
+        key: 'antigravity:gemini-carbon',
+        agent: 'antigravity',
+        agentLabel: 'Antigravity',
+        modelId: 'gemini-carbon',
+        label: 'Gemini Carbon',
+        isActiveProvider: true,
+        isCurrent: false,
+        harnessIndex: 0,
+        catalogIndex: 1
+      },
+      {
+        key: 'antigravity:gemini-helium',
+        agent: 'antigravity',
+        agentLabel: 'Antigravity',
+        modelId: 'gemini-helium',
+        label: 'Gemini Helium',
+        isActiveProvider: true,
+        isCurrent: false,
+        harnessIndex: 0,
+        catalogIndex: 2
+      },
+      {
+        key: 'antigravity:gemini-hydrogen',
+        agent: 'antigravity',
+        agentLabel: 'Antigravity',
+        modelId: 'gemini-hydrogen',
+        label: 'Gemini Hydrogen',
+        isActiveProvider: true,
+        isCurrent: false,
+        harnessIndex: 0,
+        catalogIndex: 3
+      },
+      {
+        key: 'antigravity:orchestrator-neon',
+        agent: 'antigravity',
+        agentLabel: 'Antigravity',
+        modelId: 'orchestrator-neon',
+        label: 'Orchestrator (Neon)',
+        isActiveProvider: true,
+        isCurrent: false,
+        harnessIndex: 0,
+        catalogIndex: 4
+      },
+      {
+        key: 'antigravity:orchestrator-carbon',
+        agent: 'antigravity',
+        agentLabel: 'Antigravity',
+        modelId: 'orchestrator-carbon',
+        label: 'Orchestrator (Carbon)',
+        isActiveProvider: true,
+        isCurrent: false,
+        harnessIndex: 0,
+        catalogIndex: 5
+      },
+      {
+        key: 'codex:gpt-5.4',
+        agent: 'codex',
+        agentLabel: 'Codex',
+        modelId: 'gpt-5.4',
+        label: 'GPT-5.4',
+        isActiveProvider: false,
+        isCurrent: false,
+        harnessIndex: 1,
+        catalogIndex: 0
+      },
+      {
+        key: 'codex:gpt-5.3-codex',
+        agent: 'codex',
+        agentLabel: 'Codex',
+        modelId: 'gpt-5.3-codex',
+        label: 'GPT-5.3 Codex',
+        isActiveProvider: false,
+        isCurrent: false,
+        harnessIndex: 1,
+        catalogIndex: 1
+      },
+      {
+        key: 'copilot:claude-sonnet-4.5',
+        agent: 'copilot',
+        agentLabel: 'GitHub Copilot',
+        modelId: 'claude-sonnet-4.5',
+        label: 'Claude Sonnet 4.5',
+        isActiveProvider: false,
+        isCurrent: false,
+        harnessIndex: 2,
+        catalogIndex: 0
+      }
+    ]
+
+    const bare = rankForkModelCandidates(multiHarness, '', 30)
+    expect(bare.map((m) => m.label)).toEqual([
+      'Gemini Neon',
+      'Gemini Carbon',
+      'Gemini Helium',
+      'Gemini Hydrogen',
+      'Orchestrator (Neon)',
+      'Orchestrator (Carbon)',
+      'GPT-5.4',
+      'GPT-5.3 Codex',
+      'Claude Sonnet 4.5'
+    ])
+
+    // Even when a tight limit is applied, every enabled harness stays represented.
+    const balanced = rankForkModelCandidates(multiHarness, '', 8)
+    expect(new Set(balanced.map((m) => m.agent))).toEqual(
+      new Set(['antigravity', 'codex', 'copilot'])
+    )
+
+    // Unlimited cap in explicit @模型: mode keeps 100% of models.
+    const unlimited = rankForkModelCandidates(multiHarness, '', Number.POSITIVE_INFINITY)
+    expect(unlimited).toHaveLength(multiHarness.length)
+  })
+
+  it('filters hidden/covered models on bare browse matching native modelPickerSections', () => {
+    const sections = modelPickerSections({
+      models: [
+        { id: 'gemini-neon', label: 'Gemini Neon' },
+        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', hidden: true },
+        { id: 'gemini-carbon', label: 'Gemini Carbon' }
+      ],
+      current: 'gemini-neon',
+      query: '',
+      expanded: false
+    })
+    expect(sections.rows.map((row) => row.id)).toEqual(['gemini-neon', 'gemini-carbon'])
+  })
+})
+
+describe('session-title-formatter', () => {
+  it('extracts clean task heading from Orca dispatched worker preamble', () => {
+    const preamble = [
+      'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.',
+      'Your task ID is: task_33b9734efca1',
+      '---',
+      '=== TASK ===',
+      '# Task: Fix Incomplete @模型 List + Clean Session Titles',
+      'Details here...'
+    ].join('\n')
+
+    expect(
+      cleanForkSessionTitle({
+        title: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.',
+        firstUserPrompt: preamble,
+        branch: '229196637/proxy-audit'
+      })
+    ).toBe('Fix Incomplete @模型 List + Clean Session Titles')
+  })
+
+  it('falls back cleanly when worker preamble is truncated before === TASK ===', () => {
+    expect(
+      cleanForkSessionTitle({
+        title: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.',
+        previewMessages: [
+          {
+            role: 'user',
+            text: 'You are working inside Orca, a multi-agent IDE.\nYour task ID is: task_abc123'
+          }
+        ],
+        branch: 'proxy-audit',
+        sessionId: 'sess-12345678'
+      })
+    ).toBe('Worker · proxy-audit (task_abc123)')
+  })
+
+  it('preserves ordinary user session titles unchanged', () => {
+    expect(
+      cleanForkSessionTitle({
+        title: '上一次用户要求的推送范围仅包含测试',
+        branch: 'main'
+      })
+    ).toBe('上一次用户要求的推送范围仅包含测试')
   })
 })

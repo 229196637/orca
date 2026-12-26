@@ -13,6 +13,9 @@ export type ForkModelMentionCandidate = {
   isActiveProvider: boolean
   isCurrent: boolean
   isDefault?: boolean
+  isLegacy?: boolean
+  harnessIndex?: number
+  catalogIndex?: number
   effort?: string
   supportedEfforts?: readonly string[]
 }
@@ -28,6 +31,8 @@ const PROVIDER_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
   grok: ['grok', 'xai'],
   kimi: ['kimi', 'moonshot'],
   copilot: ['copilot', 'github'],
+  codebuddy: ['codebuddy', 'tencent'],
+  qoder: ['qoder'],
   droid: ['droid', 'factory'],
   dsh: ['dsh', 'deepseek'],
   cline: ['cline'],
@@ -106,6 +111,71 @@ function providerTargetsQuery(agent: string, queryLower: string): boolean {
   return terms.some((term) => aliases.some((alias) => alias === term || alias.startsWith(term)))
 }
 
+function compareNativeOrder(a: ForkModelMentionCandidate, b: ForkModelMentionCandidate): number {
+  return (
+    Number(b.isActiveProvider) - Number(a.isActiveProvider) ||
+    (a.harnessIndex ?? 0) - (b.harnessIndex ?? 0) ||
+    Number(Boolean(a.isLegacy)) - Number(Boolean(b.isLegacy)) ||
+    (a.catalogIndex ?? 0) - (b.catalogIndex ?? 0)
+  )
+}
+
+/** When bare `@` exceeds `limit` across multiple harnesses, preserve each harness's native order while guaranteeing every enabled harness gets slots. */
+function selectBalancedByHarness(
+  ordered: readonly ForkModelMentionCandidate[],
+  limit: number
+): ForkModelMentionCandidate[] {
+  if (ordered.length <= limit) {
+    return [...ordered]
+  }
+  const groups: ForkModelMentionCandidate[][] = []
+  const byAgent = new Map<string, ForkModelMentionCandidate[]>()
+  for (const item of ordered) {
+    let bucket = byAgent.get(item.agent)
+    if (!bucket) {
+      bucket = []
+      byAgent.set(item.agent, bucket)
+      groups.push(bucket)
+    }
+    bucket.push(item)
+  }
+  if (groups.length <= 1) {
+    return ordered.slice(0, limit)
+  }
+
+  const taken = groups.map(() => 0)
+  let remaining = limit
+  // Give the active provider priority while reserving at least 1 slot per other enabled harness.
+  const reservedForOthers = Math.min(groups.length - 1, Math.floor(limit / 2))
+  const activeCap = Math.min(
+    Math.max(8, Math.ceil(limit / 2)),
+    Math.max(1, limit - reservedForOthers)
+  )
+  const activeHead = Math.min(groups[0].length, activeCap, remaining)
+  taken[0] = activeHead
+  remaining -= activeHead
+
+  // Distribute remaining slots round-robin across other harnesses, then back to active if room left.
+  let progress = true
+  while (remaining > 0 && progress) {
+    progress = false
+    for (let g = 1; g < groups.length && remaining > 0; g += 1) {
+      if (taken[g] < groups[g].length) {
+        taken[g] += 1
+        remaining -= 1
+        progress = true
+      }
+    }
+    if (!progress && taken[0] < groups[0].length && remaining > 0) {
+      taken[0] += 1
+      remaining -= 1
+      progress = true
+    }
+  }
+
+  return groups.flatMap((group, index) => group.slice(0, taken[index]))
+}
+
 export function rankForkModelCandidates(
   candidates: readonly ForkModelMentionCandidate[],
   filter: string,
@@ -117,6 +187,33 @@ export function rankForkModelCandidates(
   const { modelQuery, requestedEffort } = parseModelQueryEffort(filter)
   const matcher = nativeChatModelSearchMatcher(modelQuery)
   const normalizedQuery = modelQuery.toLowerCase()
+
+  const applyEffort = (candidate: ForkModelMentionCandidate): ForkModelMentionCandidate => {
+    const resolvedEffort = resolveCandidateEffort(candidate, requestedEffort)
+    return resolvedEffort
+      ? {
+          ...candidate,
+          effort: resolvedEffort,
+          key: `${candidate.agent}:${candidate.modelId}:${resolvedEffort}`
+        }
+      : candidate
+  }
+
+  // Bare browse mode (`@` or `@模型:`): preserve exact native harness + catalog order (never alphabetical scramble).
+  if (!normalizedQuery) {
+    const ordered = candidates.map(applyEffort).sort((a, b) => {
+      if (requestedEffort) {
+        const effortDiff =
+          Number(candidateSupportsRequestedEffort(b, requestedEffort)) -
+          Number(candidateSupportsRequestedEffort(a, requestedEffort))
+        if (effortDiff !== 0) {
+          return effortDiff
+        }
+      }
+      return compareNativeOrder(a, b)
+    })
+    return Number.isFinite(limit) ? selectBalancedByHarness(ordered, limit) : ordered
+  }
 
   const scored: { item: ForkModelMentionCandidate; score: number }[] = []
   for (const candidate of candidates) {
@@ -137,50 +234,37 @@ export function rankForkModelCandidates(
     const labelLower = candidate.label.toLowerCase()
     let score = 0
 
-    if (normalizedQuery) {
-      if (idLower === normalizedQuery || labelLower === normalizedQuery) {
-        score += 1000
-      } else if (idLower.startsWith(normalizedQuery) || labelLower.startsWith(normalizedQuery)) {
-        score += 600
-      } else if (idLower.includes(normalizedQuery) || labelLower.includes(normalizedQuery)) {
-        score += 350
-      }
-      if (providerTargetsQuery(candidate.agent, normalizedQuery)) {
-        score += 200
-      }
+    if (idLower === normalizedQuery || labelLower === normalizedQuery) {
+      score += 1000
+    } else if (idLower.startsWith(normalizedQuery) || labelLower.startsWith(normalizedQuery)) {
+      score += 600
+    } else if (idLower.includes(normalizedQuery) || labelLower.includes(normalizedQuery)) {
+      score += 350
     }
-
+    if (providerTargetsQuery(candidate.agent, normalizedQuery)) {
+      score += 200
+    }
     if (candidate.isActiveProvider) {
-      score += 150
+      score += 80
     }
     if (candidate.isCurrent) {
-      score += 60
+      score += 40
     }
     if (candidate.isDefault) {
-      score += 30
+      score += 20
+    }
+    if (!candidate.isLegacy) {
+      score += 50
     }
     if (requestedEffort && candidateSupportsRequestedEffort(candidate, requestedEffort)) {
       score += 120
     }
 
-    const resolvedEffort = resolveCandidateEffort(candidate, requestedEffort)
-    const item: ForkModelMentionCandidate = resolvedEffort
-      ? {
-          ...candidate,
-          effort: resolvedEffort,
-          key: `${candidate.agent}:${candidate.modelId}:${resolvedEffort}`
-        }
-      : candidate
-
-    scored.push({ item, score })
+    scored.push({ item: applyEffort(candidate), score })
   }
 
-  scored.sort(
-    (a, b) =>
-      b.score - a.score ||
-      Number(b.item.isActiveProvider) - Number(a.item.isActiveProvider) ||
-      a.item.label.localeCompare(b.item.label)
-  )
-
-  return scored.slice(0, limit).map((entry) => entry.item)
+  scored.sort((a, b) => b.score - a.score || compareNativeOrder(a.item, b.item))
+  return Number.isFinite(limit)
+    ? scored.slice(0, limit).map((entry) => entry.item)
+    : scored.map((entry) => entry.item)
 }

@@ -5,15 +5,21 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
 } from '../../../../shared/native-chat/input/native-chat-session-options'
+import { agentPickerModels } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { ForkMentionScope } from '../../../../shared/fork/composer-mentions/mention-query-router'
 import {
+  parseModelQueryEffort,
   rankForkModelCandidates,
   type ForkModelMentionCandidate
 } from '../../../../shared/fork/composer-mentions/model-mention-ranking'
 import { registerForkModelLabels } from './session-mention-registry'
+
+const BARE_MENTION_MODEL_CAP = 30
+const TYPED_MENTION_MODEL_CAP = 20
 
 export function useForkModelMentions(args: {
   enabled: boolean
@@ -24,6 +30,9 @@ export function useForkModelMentions(args: {
   sessionOptionsSnapshot: readonly SessionOptionDescriptor[]
   crossProviderEntries: readonly AgentPickerEntry[]
   crossProviderLoading: boolean
+  crossProviderInitialized: boolean
+  pickedTargetAgent?: string
+  pickedTargetModel?: string
 }): { items: readonly ForkModelMentionCandidate[]; loading: boolean } {
   const {
     enabled,
@@ -33,7 +42,10 @@ export function useForkModelMentions(args: {
     sessionOptionsSurface,
     sessionOptionsSnapshot,
     crossProviderEntries,
-    crossProviderLoading
+    crossProviderLoading,
+    crossProviderInitialized,
+    pickedTargetAgent,
+    pickedTargetModel
   } = args
 
   useEffect(() => {
@@ -42,27 +54,98 @@ export function useForkModelMentions(args: {
     }
   }, [enabled, sessionOptionsSurface])
 
+  const { modelQuery } = useMemo(() => parseModelQueryEffort(filter), [filter])
+
   const candidates = useMemo<readonly ForkModelMentionCandidate[]>(() => {
     if (!enabled) {
       return []
     }
-    const byKey = new Map<string, ForkModelMentionCandidate>()
-    const activeAgentLabel = formatAgentTypeLabel(activeAgent)
+    const list: ForkModelMentionCandidate[] = []
+    const seen = new Set<string>()
     const liveModelRow = sessionOptionsSnapshot.find((row) => row.id === 'model')
     const liveEffortRow = sessionOptionsSnapshot.find((row) => row.id === 'effort')
+    const liveCurrentModel =
+      liveModelRow?.kind.type === 'select'
+        ? (liveModelRow.fallbackModel ?? liveModelRow.kind.currentValue)
+        : undefined
     const liveEfforts =
       liveEffortRow?.kind.type === 'select'
         ? liveEffortRow.kind.choices.map((choice) => choice.value)
         : undefined
 
-    if (liveModelRow?.kind.type === 'select') {
-      const currentValue = liveModelRow.fallbackModel ?? liveModelRow.kind.currentValue
-      for (const choice of liveModelRow.kind.choices) {
+    // Authoritative 1:1 native switcher path: use the exact enabled harness entries + agentPickerModels + modelPickerSections.
+    if (crossProviderEntries.length > 0) {
+      const orderedEntries = [
+        ...crossProviderEntries.filter((entry) => entry.agent === activeAgent),
+        ...crossProviderEntries.filter((entry) => entry.agent !== activeAgent)
+      ]
+      orderedEntries.forEach((entry, harnessIndex) => {
+        const isActiveProvider = entry.agent === activeAgent
+        const currentForEntry =
+          pickedTargetAgent === entry.agent
+            ? pickedTargetModel
+            : isActiveProvider
+              ? liveCurrentModel
+              : undefined
+        const projected = agentPickerModels(entry, 'chat')
+        const sections = modelPickerSections({
+          agent: entry.agent,
+          models: projected,
+          current: currentForEntry,
+          query: modelQuery,
+          expanded: scope === 'model'
+        })
+        const visibleRows =
+          scope === 'model' ? [...sections.rows, ...(sections.legacy?.rows ?? [])] : sections.rows
+        visibleRows.forEach((model, catalogIndex) => {
+          if (!model.id) {
+            return
+          }
+          const key = `${entry.agent}:${model.id}`
+          if (seen.has(key)) {
+            return
+          }
+          seen.add(key)
+          const efforts = model.efforts?.map((item) => item.value)
+          list.push({
+            key,
+            agent: entry.agent,
+            agentLabel: entry.label || formatAgentTypeLabel(entry.agent),
+            modelId: model.id,
+            label: model.label || model.id,
+            description: model.description,
+            isActiveProvider,
+            isCurrent: currentForEntry !== undefined && model.id === currentForEntry,
+            isDefault: model.isDefault,
+            isLegacy: Boolean(model.legacy || model.isLegacy),
+            harnessIndex,
+            catalogIndex,
+            supportedEfforts: efforts?.length ? efforts : isActiveProvider ? liveEfforts : undefined
+          })
+        })
+      })
+    } else if (!crossProviderInitialized && liveModelRow?.kind.type === 'select') {
+      // Fallback for PTY chats (no harnessSwitch) or the single frame before the probe emits.
+      const activeAgentLabel = formatAgentTypeLabel(activeAgent)
+      const sections = modelPickerSections({
+        agent: activeAgent,
+        models: liveModelRow.kind.choices,
+        current: liveCurrentModel,
+        query: modelQuery,
+        expanded: scope === 'model'
+      })
+      const visibleChoices =
+        scope === 'model' ? [...sections.rows, ...(sections.legacy?.rows ?? [])] : sections.rows
+      visibleChoices.forEach((choice, catalogIndex) => {
         if (!choice.value) {
-          continue
+          return
         }
         const key = `${activeAgent}:${choice.value}`
-        byKey.set(key, {
+        if (seen.has(key)) {
+          return
+        }
+        seen.add(key)
+        list.push({
           key,
           agent: activeAgent,
           agentLabel: activeAgentLabel,
@@ -70,59 +153,43 @@ export function useForkModelMentions(args: {
           label: choice.label || choice.value,
           description: choice.description,
           isActiveProvider: true,
-          isCurrent: choice.value === currentValue,
+          isCurrent: choice.value === liveCurrentModel,
+          isLegacy: Boolean(choice.legacy),
+          harnessIndex: 0,
+          catalogIndex,
           supportedEfforts: liveEfforts
         })
-      }
+      })
     }
 
-    for (const entry of crossProviderEntries) {
-      if (entry.catalog.origin === 'unknown' || !('models' in entry.catalog)) {
-        continue
-      }
-      const isActiveProvider = entry.agent === activeAgent
-      for (const model of entry.catalog.models) {
-        if (!model.id) {
-          continue
-        }
-        const key = `${entry.agent}:${model.id}`
-        const existing = byKey.get(key)
-        const efforts = model.efforts?.map((item) => item.value)
-        if (existing) {
-          if (!existing.supportedEfforts?.length && efforts?.length) {
-            byKey.set(key, { ...existing, supportedEfforts: efforts })
-          }
-          continue
-        }
-        byKey.set(key, {
-          key,
-          agent: entry.agent,
-          agentLabel: entry.label || formatAgentTypeLabel(entry.agent),
-          modelId: model.id,
-          label: model.label || model.id,
-          description: model.description,
-          isActiveProvider,
-          isCurrent: false,
-          isDefault: model.isDefault,
-          supportedEfforts: efforts
-        })
-      }
-    }
-
-    const list = Array.from(byKey.values())
     registerForkModelLabels(list.map((item) => item.label))
     return list
-  }, [activeAgent, crossProviderEntries, enabled, sessionOptionsSnapshot])
+  }, [
+    activeAgent,
+    crossProviderEntries,
+    crossProviderInitialized,
+    enabled,
+    modelQuery,
+    pickedTargetAgent,
+    pickedTargetModel,
+    scope,
+    sessionOptionsSnapshot
+  ])
 
   const items = useMemo(() => {
     if (!enabled) {
       return []
     }
-    const cap = scope === 'model' ? 20 : filter.trim().length > 0 ? 6 : 4
+    const cap =
+      scope === 'model'
+        ? Number.POSITIVE_INFINITY
+        : filter.trim().length > 0
+          ? TYPED_MENTION_MODEL_CAP
+          : BARE_MENTION_MODEL_CAP
     return rankForkModelCandidates(candidates, filter, cap)
   }, [candidates, enabled, filter, scope])
 
-  const loading = enabled && candidates.length === 0 && crossProviderLoading
+  const loading = enabled && crossProviderLoading
   return { items, loading }
 }
 

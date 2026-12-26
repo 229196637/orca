@@ -18,6 +18,7 @@ import {
   sessionMentionsAt,
   type ForkSessionMentionRef
 } from '../../../../shared/fork/composer-mentions/session-mention-token'
+import { cleanForkSessionTitle } from '../../../../shared/fork/composer-mentions/session-title-formatter'
 import { lookupForkMentionSession } from './session-mention-registry'
 
 const HISTORY_TAIL_LIMIT = 20
@@ -131,7 +132,7 @@ async function buildAsyncPayload(
     agent: ref.agent,
     agentLabel,
     id: ref.id,
-    title: cached?.title || ref.title,
+    title: cached ? cleanForkSessionTitle(cached) : ref.title,
     cwd: cached?.cwd ?? null,
     branch: cached?.branch ?? null,
     model: cached?.model ?? null,
@@ -182,7 +183,7 @@ export function resolvePtySessionMentions(text: string): string {
       agent: ref.agent,
       agentLabel: cached ? aiVaultAgentLabel(cached.agent) : formatAgentTypeLabel(ref.agent),
       id: ref.id,
-      title: cached?.title || ref.title,
+      title: cached ? cleanForkSessionTitle(cached) : ref.title,
       cwd: cached?.cwd ?? null,
       branch: cached?.branch ?? null,
       model: cached?.model ?? null,

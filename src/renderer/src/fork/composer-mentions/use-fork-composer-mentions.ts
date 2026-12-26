@@ -53,7 +53,11 @@ export type ForkComposerPickerMeta = {
   structuredTransport?: NativeChatStructuredComposerTransport
 }
 
-const EMPTY_CROSS_PROVIDER: ForkCrossProviderModelSnapshot = { entries: [], loading: false }
+const EMPTY_CROSS_PROVIDER: ForkCrossProviderModelSnapshot = {
+  entries: [],
+  loading: false,
+  initialized: false
+}
 
 function removeMentionTokenFromDraft(
   meta: ForkComposerPickerMeta,
@@ -141,6 +145,7 @@ export function useNativeChatComposerMentions(
     activeSessionId: structuredTransport?.sessionId
   })
 
+  const pickedSelection = structuredTransport?.harnessSwitch?.pickedTargetSelection
   const modelState = useForkModelMentions({
     enabled: modelsEnabled,
     scope: parsed.scope,
@@ -149,7 +154,10 @@ export function useNativeChatComposerMentions(
     sessionOptionsSurface,
     sessionOptionsSnapshot,
     crossProviderEntries: crossProvider.entries,
-    crossProviderLoading: crossProvider.loading
+    crossProviderLoading: crossProvider.loading,
+    crossProviderInitialized: crossProvider.initialized,
+    pickedTargetAgent: pickedSelection?.agent,
+    pickedTargetModel: pickedSelection?.options?.model
   })
 
   const modelsByValue = useMemo(
@@ -229,7 +237,7 @@ export function useNativeChatComposerMentions(
             sessionMentionToken({
               agent: entry.session.agent,
               id: entry.session.sessionId,
-              title: entry.session.title
+              title: entry.displayTitle
             })
           )
           return
@@ -257,7 +265,8 @@ export function useNativeChatComposerMentions(
       sessionsByValue,
       scope: parsed.scope,
       boost: parsed.boost,
-      loading: sessionState.loading || modelState.loading
+      loading: sessionState.loading || modelState.loading,
+      modelsLoading: modelState.loading
     }),
     [
       modelState.loading,

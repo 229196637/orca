@@ -8,13 +8,17 @@ import {
   sessionMentionKey,
   sessionMentionSpec
 } from '../../../../shared/fork/composer-mentions/session-mention-token'
+import { cleanForkSessionTitle } from '../../../../shared/fork/composer-mentions/session-title-formatter'
 import { lookupForkMentionSession } from './session-mention-registry'
 
 export function ForkSessionMentionPill({ node, selected }: NodeViewProps): React.JSX.Element {
   const agent = String(node.attrs.agent ?? '')
   const id = String(node.attrs.id ?? '')
-  const title = String(node.attrs.title ?? id)
   const cached = lookupForkMentionSession(agent, id)
+  const rawTitle = String(node.attrs.title ?? id)
+  const title = cached
+    ? cleanForkSessionTitle(cached)
+    : cleanForkSessionTitle({ title: rawTitle, sessionId: id })
   const agentLabel = agent ? formatAgentTypeLabel(agent) : 'Session'
   const detailParts = [
     agentLabel,

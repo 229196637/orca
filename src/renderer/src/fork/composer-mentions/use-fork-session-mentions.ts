@@ -22,10 +22,12 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ForkMentionScope } from '../../../../shared/fork/composer-mentions/mention-query-router'
 import { sessionMentionKey } from '../../../../shared/fork/composer-mentions/session-mention-token'
+import { cleanForkSessionTitle } from '../../../../shared/fork/composer-mentions/session-title-formatter'
 import { registerForkMentionSessions } from './session-mention-registry'
 
 export type ForkSessionMentionEntry = {
   key: string
+  displayTitle: string
   session: AiVaultSession
   agentLabel: string
   workspaceMatch: boolean
@@ -77,12 +79,13 @@ function parseTimestamp(session: AiVaultSession): number {
 
 function scoreSessionMatch(
   session: AiVaultSession,
+  displayTitle: string,
   agentLabel: string,
   folderLabel: string | null,
   workspaceMatch: boolean,
   filterTerms: readonly string[]
 ): number {
-  const titleLower = session.title.toLowerCase()
+  const titleLower = displayTitle.toLowerCase()
   const branchLower = (session.branch ?? '').toLowerCase()
   const agentLower = `${session.agent} ${agentLabel}`.toLowerCase()
   const folderLower = (folderLabel ?? '').toLowerCase()
@@ -259,8 +262,16 @@ export function useForkSessionMentions(args: {
 
       const agentLabel = aiVaultAgentLabel(session.agent)
       const folderLabel = pathBasename(session.cwd)
+      const displayTitle = cleanForkSessionTitle(session)
       const workspaceMatch = isWorkspaceMatch(session, workspaceNorm)
-      const score = scoreSessionMatch(session, agentLabel, folderLabel, workspaceMatch, terms)
+      const score = scoreSessionMatch(
+        session,
+        displayTitle,
+        agentLabel,
+        folderLabel,
+        workspaceMatch,
+        terms
+      )
       if (score < 0) {
         continue
       }
@@ -268,6 +279,7 @@ export function useForkSessionMentions(args: {
         score,
         entry: {
           key,
+          displayTitle,
           session,
           agentLabel,
           workspaceMatch,
@@ -281,7 +293,7 @@ export function useForkSessionMentions(args: {
       (a, b) =>
         b.score - a.score ||
         b.entry.updatedAtMs - a.entry.updatedAtMs ||
-        a.entry.session.title.localeCompare(b.entry.session.title)
+        a.entry.displayTitle.localeCompare(b.entry.displayTitle)
     )
     return scored.slice(0, limit).map((item) => item.entry)
   }, [activeSessionId, enabled, filter, rawSessions, scope, worktreePath])

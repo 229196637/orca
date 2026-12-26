@@ -1,5 +1,6 @@
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { sessionMentionKey } from '../../../../shared/fork/composer-mentions/session-mention-token'
+import { cleanForkSessionTitle } from '../../../../shared/fork/composer-mentions/session-title-formatter'
 
 const MAX_REGISTRY_ENTRIES = 500
 const sessionRegistry = new Map<string, AiVaultSession>()
@@ -65,7 +66,7 @@ export function hasCachedForkTitleMatch(query: string): boolean {
   }
   const trailingSpace = /\s$/.test(query)
   for (const session of sessionRegistry.values()) {
-    const title = session.title.trim().toLowerCase()
+    const title = cleanForkSessionTitle(session).trim().toLowerCase()
     if (!title) {
       continue
     }

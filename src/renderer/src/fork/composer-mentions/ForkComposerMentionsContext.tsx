@@ -1,6 +1,7 @@
 import { createContext, useContext, type MutableRefObject, type ReactNode } from 'react'
 import { Check, Cpu, MessageSquareText } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PickerGroupHeading } from '@/components/native-chat/NativeChatPickerGroupHeading'
 import { PickerOptionButton } from '@/components/native-chat/composer/pickers/NativeChatPickerParts'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
@@ -25,6 +26,7 @@ export type ForkComposerMentionsContextValue = {
   scope: ForkMentionScope
   boost: ForkMentionBoost
   loading: boolean
+  modelsLoading: boolean
 }
 
 export const ForkComposerMentionsContext = createContext<ForkComposerMentionsContextValue | null>(
@@ -79,7 +81,13 @@ function formatRelativeAge(updatedAtMs: number): string {
   return `${diffDays}d`
 }
 
-function ForkGroupHeading({ kind }: { kind: 'models' | 'sessions' }): React.JSX.Element {
+function ForkGroupHeading({
+  kind,
+  loading = false
+}: {
+  kind: 'models' | 'sessions'
+  loading?: boolean
+}): React.JSX.Element {
   return (
     <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground">
       {kind === 'models' ? (
@@ -88,6 +96,7 @@ function ForkGroupHeading({ kind }: { kind: 'models' | 'sessions' }): React.JSX.
         <MessageSquareText aria-hidden className="size-3" />
       )}
       <span>{kind === 'models' ? '模型 · Models' : '会话 · Sessions'}</span>
+      {loading ? <LoadingSpinner className="ml-auto size-3" /> : null}
     </div>
   )
 }
@@ -164,7 +173,7 @@ export function ForkMentionMenuTail({
       {segments.map((segment, segIdx) => (
         <div key={`${segment.kind}-${segIdx}`} className="flex flex-col gap-0.5">
           {segment.kind === 'model' ? (
-            <ForkGroupHeading kind="models" />
+            <ForkGroupHeading kind="models" loading={ctx.modelsLoading} />
           ) : segment.kind === 'session' ? (
             <ForkGroupHeading kind="sessions" />
           ) : hasUpstreamGroups || hasForkSections ? (
@@ -229,7 +238,7 @@ export function ForkMentionMenuTail({
                   activeItemRef={activeItemRef}
                   onChoose={() => onChoose(value)}
                   onHover={onHover ? () => onHover(index) : undefined}
-                  title={`${entry.session.title} (${entry.agentLabel})`}
+                  title={`${entry.displayTitle} (${entry.agentLabel})`}
                   className="items-center"
                 >
                   <AgentIcon
@@ -237,7 +246,7 @@ export function ForkMentionMenuTail({
                     size={14}
                     className="shrink-0"
                   />
-                  <span className="min-w-0 flex-1 truncate font-medium">{entry.session.title}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{entry.displayTitle}</span>
                   {meta ? (
                     <span className="max-w-[45%] shrink-0 truncate text-2xs text-muted-foreground">
                       {meta}
