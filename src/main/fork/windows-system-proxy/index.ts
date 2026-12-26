@@ -111,7 +111,7 @@ export function hasInheritedProxyEnvUrl(
     if (platform === 'win32') {
       return PROXY_URL_KEY_SET.has(key.toLowerCase())
     }
-    return (PROXY_ENV_KEYS as readonly string[]).includes(key)
+    return PROXY_ENV_KEYS.some((proxyKey) => proxyKey === key)
   })
 }
 

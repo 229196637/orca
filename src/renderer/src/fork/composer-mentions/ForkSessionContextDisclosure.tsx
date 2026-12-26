@@ -33,9 +33,9 @@ function SessionContextDetails({
     <div className="mt-2 min-w-0">
       <Button
         type="button"
-        variant="outline"
+        variant="outline-disclosure"
         size="xs"
-        className="h-auto max-w-full items-start gap-1.5 whitespace-normal text-left text-xs text-muted-foreground"
+        className="h-auto max-w-full items-start whitespace-normal text-left"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}

@@ -3,7 +3,7 @@ import { MessageSquareText } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { NativeChatPromptPill } from '@/components/native-chat/composer/editor/NativeChatPromptPill'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   sessionMentionKey,
   sessionMentionSpec
@@ -34,7 +34,9 @@ export function ForkSessionMentionPill({ node, selected }: NodeViewProps): React
     >
       <NativeChatPromptPill
         icon={MessageSquareText}
-        avatar={agent ? <AgentIcon agent={agent as TerminalAgent} size={12} /> : undefined}
+        avatar={
+          agent === 'dsb' || isTuiAgent(agent) ? <AgentIcon agent={agent} size={12} /> : undefined
+        }
         label={title}
         spokenLabel={`Referenced session: ${title}`}
         title={tooltip}

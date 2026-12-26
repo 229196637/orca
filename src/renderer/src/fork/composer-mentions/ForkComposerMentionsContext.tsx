@@ -11,7 +11,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PickerGroupHeading } from '@/components/native-chat/NativeChatPickerGroupHeading'
 import { PickerOptionButton } from '@/components/native-chat/composer/pickers/NativeChatPickerParts'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { ForkMentionScope } from '../../../../shared/fork/composer-mentions/mention-query-router'
 import type { ForkModelMentionCandidate } from '../../../../shared/fork/composer-mentions/model-mention-ranking'
 import type { ForkSessionMentionEntry } from '../../../../shared/fork/composer-mentions/session-mention-ranking'
@@ -143,6 +143,7 @@ const ForkOptionRow = memo(function ForkOptionRow(props: ForkRowProps): React.JS
   const candidate = props.kind === 'model' ? props.candidate : null
   const entry = props.kind === 'session' ? props.entry : null
   const label = candidate?.label ?? entry?.displayTitle
+  const agent = candidate?.agent ?? entry?.session.agent
   const title = candidate
     ? `${candidate.agentLabel}: ${candidate.label} (${candidate.modelId})`
     : `${label} (${entry?.agentLabel})`
@@ -167,7 +168,7 @@ const ForkOptionRow = memo(function ForkOptionRow(props: ForkRowProps): React.JS
       className="items-center"
     >
       <AgentIcon
-        agent={(candidate?.agent ?? entry?.session.agent) as TerminalAgent}
+        agent={agent === 'dsb' || isTuiAgent(agent) ? agent : null}
         size={14}
         className="shrink-0"
       />

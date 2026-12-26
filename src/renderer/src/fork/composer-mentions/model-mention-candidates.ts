@@ -9,7 +9,6 @@ import type {
   AgentPickerEntry,
   AgentPickerModel
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import {
   forkModelPickerRows,
@@ -170,7 +169,7 @@ export function applyForkModelMention(args: {
       harnessSwitch?.pickedTargetSelection &&
       harnessSwitch.pickedTargetSelection.agent !== activeAgent
     ) {
-      void harnessSwitch.switchTo(activeAgent as StructuredAgentId).then((saved) => {
+      void harnessSwitch.switchTo(activeAgent).then((saved) => {
         if (saved) {
           applyLive()
         }
@@ -185,5 +184,5 @@ export function applyForkModelMention(args: {
   if (candidate.effort) {
     options.effort = candidate.effort
   }
-  void harnessSwitch.switchTo(candidate.agent as StructuredAgentId, options, candidate.label)
+  void harnessSwitch.switchTo(candidate.agent, options, candidate.label)
 }
