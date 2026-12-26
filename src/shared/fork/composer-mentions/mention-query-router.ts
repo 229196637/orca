@@ -41,10 +41,6 @@ export function decodeForkSessionValue(value: string): string | null {
     : null
 }
 
-export function isForkMentionValue(value: string): boolean {
-  return value.startsWith(FORK_MODEL_VALUE_PREFIX) || value.startsWith(FORK_SESSION_VALUE_PREFIX)
-}
-
 let lastQuery: ParsedForkMentionQuery | undefined
 
 export function parseForkMentionQuery(raw: string): ParsedForkMentionQuery {

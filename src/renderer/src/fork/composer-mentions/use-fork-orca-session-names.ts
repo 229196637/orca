@@ -22,7 +22,6 @@ const WORKSPACE_KEYS = [
 ] as const
 
 const noSubscription = () => () => {}
-const zeroRevision = () => 0
 
 function nativeChatNumbers(tabs: readonly Tab[]): ReadonlyMap<string, number> {
   const byWorkspace = new Map<string, Map<string, Tab>>()
@@ -60,36 +59,44 @@ export function useForkOrcaSessionNames(
     const target = structuredAgentSessionTargetForHost(host)
     return target && getStructuredAgentSessionStatusFeed(target)
   }, [host])
-  const namingRevision = useAppViewExternalStore(
-    feed?.subscribe ?? noSubscription,
-    feed?.getNamingRevision ?? zeroRevision
-  )
+  const readUserNames = useMemo(() => {
+    let revision: number | undefined
+    let names: readonly (string | null)[] = []
+    return () => {
+      const next = feed?.getNamingRevision()
+      if (revision !== next) {
+        revision = next
+        const snapshot = feed?.getNamingSnapshot()
+        names = sessions.map(({ structuredSession }) => {
+          const name = snapshot?.get(structuredSession.sessionId)
+          return name?.conversationNameSource === 'user' &&
+            isAgentSessionConversationName(name.conversationName)
+            ? name.conversationName
+            : null
+        })
+      }
+      return names
+    }
+  }, [feed, sessions])
+  const userNames = useAppViewExternalStore(feed?.subscribe ?? noSubscription, readUserNames)
   return useMemo(() => {
     const workspaceById = new Map(workspaceIds.map((id, index) => [id, workspaces[index]]))
     const tabById = new Map(tabs.map((tab) => [tab.entityId, tab]))
     const numbers = nativeChatNumbers(tabs)
-    const names = feed?.getNamingSnapshot()
-    return sessions.map((session) => {
+    return sessions.map((session, index) => {
       const { sessionId, workspaceId } = session.structuredSession
       const workspace = workspaceById.get(workspaceId)
-      const name = names?.get(sessionId)
       const branch = workspace?.branch || session.branch
-      const customTab =
-        name?.conversationNameSource === 'user' &&
-        isAgentSessionConversationName(name.conversationName)
-          ? name.conversationName
-          : tabById.get(sessionId)?.customLabel
       return {
         ...session,
         cwd: workspaceFileRoot(workspace) ?? session.cwd,
         branch: branch ? branchRefLabel(branch) : null,
         orcaName: {
           workspace: workspace?.displayName,
-          tab: customTab,
+          tab: userNames[index] ?? tabById.get(sessionId)?.customLabel,
           number: numbers.get(sessionId)
         }
       }
     })
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- The host mutates the naming map in place and publishes its revision.
-  }, [feed, namingRevision, sessions, tabs, workspaceIds, workspaces])
+  }, [sessions, tabs, userNames, workspaceIds, workspaces])
 }

@@ -14,15 +14,13 @@ import {
 import {
   convertWindowsProxyOverrideToNoProxy,
   MANDATORY_PROXY_BYPASS_RULES,
-  parseWindowsProxyServer,
-  type ParsedWindowsProxyServer
+  parseWindowsProxyServer
 } from './parse'
 
 export {
   convertWindowsProxyOverrideToNoProxy,
   MANDATORY_PROXY_BYPASS_RULES,
-  parseWindowsProxyServer,
-  type ParsedWindowsProxyServer
+  parseWindowsProxyServer
 }
 
 export const WINDOWS_INTERNET_SETTINGS_KEY =

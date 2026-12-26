@@ -13,7 +13,7 @@ export const MANDATORY_PROXY_BYPASS_RULES = [
   '100.*'
 ] as const
 
-export type ParsedWindowsProxyServer = {
+type ParsedWindowsProxyServer = {
   http?: string
   https?: string
   all?: string
