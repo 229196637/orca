@@ -32,7 +32,17 @@ $ExpectedHookFiles = @(
   'src/main/rate-limits/providers/codex/codex-fetcher.ts',
   'src/main/rate-limits/providers/grok/grok-cli-binary.ts',
   'src/main/network/http-client.ts',
-  'src/main/network/websocket-proxy-route.ts'
+  'src/main/network/websocket-proxy-route.ts',
+  'src/renderer/src/components/native-chat/native-chat-composer-room.ts',
+  'src/renderer/src/components/native-chat/NativeChatComposerRoomProvider.tsx',
+  'src/renderer/src/components/native-chat/composer/NativeChatComposerPane.tsx',
+  'src/renderer/src/components/native-chat/composer/pickers/use-native-chat-composer-command-picker.ts',
+  'src/renderer/src/components/native-chat/composer/controls/use-native-chat-composer-session-options.ts',
+  'src/renderer/src/components/native-chat/composer/pickers/NativeChatComposerMenus.tsx',
+  'src/renderer/src/components/native-chat/composer/editor/native-chat-prompt-document.ts',
+  'src/renderer/src/store/native-chat/drafts/native-chat-prompt-document-text.ts',
+  'src/renderer/src/components/native-chat/composer/submit/native-chat-structured-composer-dispatch.ts',
+  'src/renderer/src/components/native-chat/composer/submit/use-native-chat-pty-composer-send.ts'
 )
 
 function Invoke-Git {
@@ -183,14 +193,18 @@ Write-Host "[sync-upstream] All $($ExpectedHookFiles.Count) fork hook files veri
 
 if (-not $SkipChecks) {
   $env:ORCA_BACKGROUND_LAUNCH = '1'
-  Write-Host '[sync-upstream] Running fork unit tests, typecheck (node), and import-boundary check...'
-  & pnpm test src/main/fork/windows-system-proxy/windows-system-proxy.test.ts --maxWorkers=2
+  Write-Host '[sync-upstream] Running fork unit tests, typecheck (node + web), and import-boundary check...'
+  & pnpm test src/main/fork/windows-system-proxy/windows-system-proxy.test.ts src/shared/fork/composer-mentions/composer-mentions.test.ts --maxWorkers=2
   if ($LASTEXITCODE -ne 0) {
     throw 'Fork unit tests failed after upstream sync.'
   }
   & pnpm tc:node
   if ($LASTEXITCODE -ne 0) {
     throw 'pnpm tc:node failed after upstream sync.'
+  }
+  & pnpm tc:web
+  if ($LASTEXITCODE -ne 0) {
+    throw 'pnpm tc:web failed after upstream sync.'
   }
   & node config/scripts/static-analysis/process-boundaries/check-import-boundaries.mjs
   if ($LASTEXITCODE -ne 0) {
