@@ -102,13 +102,38 @@ function candidateSupportsRequestedEffort(
   )
 }
 
-function providerTargetsQuery(agent: string, queryLower: string): boolean {
-  if (!queryLower) {
-    return false
-  }
-  const terms = queryLower.split(/\s+/).filter(Boolean)
+function providerTargetsQuery(agent: string, terms: readonly string[]): boolean {
   const aliases = PROVIDER_SYNONYMS[agent] ?? [agent]
   return terms.some((term) => aliases.some((alias) => alias === term || alias.startsWith(term)))
+}
+
+const modelSearchIndex = new WeakMap<
+  ForkModelMentionCandidate,
+  {
+    searchText: string
+    id: string
+    label: string
+  }
+>()
+
+function indexedModel(candidate: ForkModelMentionCandidate) {
+  let indexed = modelSearchIndex.get(candidate)
+  if (!indexed) {
+    indexed = {
+      searchText: nativeChatModelSearchText([
+        candidate.modelId,
+        candidate.label,
+        candidate.agent,
+        candidate.agentLabel,
+        ...(PROVIDER_SYNONYMS[candidate.agent] ?? []),
+        candidate.description ?? ''
+      ]),
+      id: candidate.modelId.toLowerCase(),
+      label: candidate.label.toLowerCase()
+    }
+    modelSearchIndex.set(candidate, indexed)
+  }
+  return indexed
 }
 
 function compareNativeOrder(a: ForkModelMentionCandidate, b: ForkModelMentionCandidate): number {
@@ -216,22 +241,13 @@ export function rankForkModelCandidates(
   }
 
   const scored: { item: ForkModelMentionCandidate; score: number }[] = []
+  const terms = normalizedQuery.split(/\s+/)
   for (const candidate of candidates) {
-    const aliases = PROVIDER_SYNONYMS[candidate.agent] ?? [candidate.agent]
-    const searchText = nativeChatModelSearchText([
-      candidate.modelId,
-      candidate.label,
-      candidate.agent,
-      candidate.agentLabel,
-      ...aliases,
-      candidate.description ?? ''
-    ])
+    const { searchText, id: idLower, label: labelLower } = indexedModel(candidate)
     if (matcher && !matcher(searchText)) {
       continue
     }
 
-    const idLower = candidate.modelId.toLowerCase()
-    const labelLower = candidate.label.toLowerCase()
     let score = 0
 
     if (idLower === normalizedQuery || labelLower === normalizedQuery) {
@@ -241,7 +257,7 @@ export function rankForkModelCandidates(
     } else if (idLower.includes(normalizedQuery) || labelLower.includes(normalizedQuery)) {
       score += 350
     }
-    if (providerTargetsQuery(candidate.agent, normalizedQuery)) {
+    if (providerTargetsQuery(candidate.agent, terms)) {
       score += 200
     }
     if (candidate.isActiveProvider) {

@@ -1,4 +1,4 @@
-import { memo, useContext, useEffect, useRef } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -8,6 +8,7 @@ import {
   nativeChatMentionEmptyText,
   nativeChatMentionTitle
 } from '@/components/native-chat/NativeChatMentionOption'
+import { NativeChatMentionMenu } from '@/components/native-chat/composer/pickers/NativeChatAutocompleteMenus'
 import { PickerGroupHeading } from '@/components/native-chat/NativeChatPickerGroupHeading'
 import { NativeChatRoomContext } from '@/components/native-chat/native-chat-room-context'
 import { nativeChatMentionValue } from '@/components/native-chat/composer/native-chat-composer-types'
@@ -21,18 +22,20 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { cn } from '@/lib/class-names'
 import { ForkComposerMentionsContext, ForkMentionMenuTail } from './ForkComposerMentionsContext'
 
-export function useShouldRenderForkMentionMenu(): boolean {
+export function ForkAwareMentionMenu(
+  props: React.ComponentProps<typeof NativeChatMentionMenu>
+): React.JSX.Element {
   const ctx = useContext(ForkComposerMentionsContext)
   const room = useContext(NativeChatRoomContext)
   if (!ctx || room?.chats?.drill.open) {
-    return false
+    return <NativeChatMentionMenu {...props} />
   }
-  return (
+  const fork =
     ctx.modelsByValue.size > 0 ||
     ctx.sessionsByValue.size > 0 ||
     ctx.scope === 'model' ||
     ctx.scope === 'session'
-  )
+  return fork ? <ForkMentionMenu {...props} /> : <NativeChatMentionMenu {...props} />
 }
 
 export const ForkMentionMenu = memo(function ForkMentionMenu({
@@ -51,6 +54,11 @@ export const ForkMentionMenu = memo(function ForkMentionMenu({
   const t = useTranslate()
   useUiLanguageRevision()
   const activeItemRef = useRef<HTMLButtonElement | null>(null)
+  const chooseRef = useRef(onChoose)
+  useLayoutEffect(() => {
+    chooseRef.current = onChoose
+  }, [onChoose])
+  const choose = useCallback((value: string) => chooseRef.current(value), [])
   const room = useContext(NativeChatRoomContext)
   const forkCtx = useContext(ForkComposerMentionsContext)
   const { files } = mention
@@ -65,11 +73,13 @@ export const ForkMentionMenu = memo(function ForkMentionMenu({
     room?.agents?.find((entry) => nativeChatMentionValue(entry) === value)
   const matchOf = (value: string) => room?.matches?.find((match) => match.value === value)
 
-  const { bots, agentCount, listed } = groupNativeChatMentionValues(
-    files,
-    room?.mentions,
-    room?.agents
+  const members = room?.mentions
+  const agents = room?.agents
+  const { bots, agentCount, listed } = useMemo(
+    () => groupNativeChatMentionValues(files, members, agents),
+    [files, members, agents]
   )
+  const tail = useMemo(() => files.slice(listed), [files, listed])
   const recent = Math.min(room?.recentCount ?? 0, bots)
   const grouped = room?.withFiles === true && bots + room.unavailable.length > 0
   const botsHeaded = grouped || agentCount > 0 || recent > 0
@@ -99,7 +109,7 @@ export const ForkMentionMenu = memo(function ForkMentionMenu({
         id={`${listboxId}-option-${index}`}
         selected={index === selectedIndex}
         activeItemRef={activeItemRef}
-        onChoose={() => onChoose(path)}
+        onChoose={() => choose(path)}
         onHover={onHover ? () => onHover(index) : undefined}
         title={room ? nativeChatMentionTitle(path, room.mentions) : undefined}
         className={cn(member && 'items-center')}
@@ -139,13 +149,13 @@ export const ForkMentionMenu = memo(function ForkMentionMenu({
         </>
       ) : null}
       <ForkMentionMenuTail
-        values={files.slice(listed)}
+        values={tail}
         baseIndex={listed}
         selectedIndex={selectedIndex}
         listboxId={listboxId}
         activeItemRef={activeItemRef}
         hasUpstreamGroups={headed}
-        onChoose={onChoose}
+        onChoose={choose}
         onHover={onHover}
         renderFileOption={renderUpstreamOption}
       />

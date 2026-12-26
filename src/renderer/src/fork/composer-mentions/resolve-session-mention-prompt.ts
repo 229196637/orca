@@ -1,11 +1,11 @@
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AgentSessionHistoryResult } from '../../../../shared/agent-session/agent-session-wire'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { readAiVaultSessionHandoffResult } from '../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import {
-  aiVaultAgentLabel,
-  type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultAgentLabel } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import type { ForkMentionSession } from '../../../../shared/fork/composer-mentions/session-mention-ranking'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   composePromptWithReferencedSessions,
@@ -23,6 +23,21 @@ import { lookupForkMentionSession } from './session-mention-registry'
 
 const HISTORY_TAIL_LIMIT = 20
 const HANDOFF_TIMEOUT_MS = 5_000
+const prefetchedPtyHistory = new WeakMap<ForkMentionSession, ForkSessionMessage[]>()
+
+export function prefetchPtySessionMention(session: ForkMentionSession): void {
+  const target = structuredAgentSessionTargetForHost(session.executionHostId)
+  if (target && !prefetchedPtyHistory.has(session)) {
+    prefetchedPtyHistory.set(session, [])
+    void readMentionHistory(target, session.structuredSession.sessionId).then((messages) => {
+      if (messages.length) {
+        prefetchedPtyHistory.set(session, messages)
+      } else {
+        prefetchedPtyHistory.delete(session)
+      }
+    })
+  }
+}
 
 type HistoryPageItem = Extract<AgentSessionHistoryResult, { ok: true }>['page']['items'][number]
 
@@ -53,7 +68,7 @@ function extractJournalMessages(items: readonly HistoryPageItem[]): ForkSessionM
   return messages
 }
 
-function fallbackPreviewMessages(session: AiVaultSession): ForkSessionMessage[] {
+function fallbackPreviewMessages(session: ForkMentionSession): ForkSessionMessage[] {
   const fromPreview = session.previewMessages
     .filter(
       (msg) => (msg.role === 'user' || msg.role === 'assistant') && msg.text.trim().length > 0
@@ -66,7 +81,7 @@ function fallbackPreviewMessages(session: AiVaultSession): ForkSessionMessage[] 
   return prompt && prompt.trim() ? [{ role: 'user', text: prompt }] : []
 }
 
-async function resolveHandoffPath(session: AiVaultSession): Promise<string | null> {
+async function resolveHandoffPath(session: ForkMentionSession): Promise<string | null> {
   if (
     !session.filePath ||
     typeof window === 'undefined' ||
@@ -91,6 +106,22 @@ async function resolveHandoffPath(session: AiVaultSession): Promise<string | nul
   }
 }
 
+async function readMentionHistory(
+  target: RuntimeClientTarget,
+  sessionId: string
+): Promise<ForkSessionMessage[]> {
+  try {
+    const history = await callStructuredAgentSession<AgentSessionHistoryResult>(
+      target,
+      'agentSession.history',
+      { sessionId, direction: 'tail', limit: HISTORY_TAIL_LIMIT }
+    )
+    return history.ok ? extractJournalMessages(history.page.items) : []
+  } catch {
+    return []
+  }
+}
+
 async function buildAsyncPayload(
   ref: ForkSessionMentionRef,
   runtimeEnvironmentId: string | null
@@ -101,23 +132,15 @@ async function buildAsyncPayload(
   let messages: ForkSessionMessage[] = []
   let transcriptPath: string | null = cached?.filePath || null
 
-  const structuredId = cached?.structuredSession?.sessionId
+  const structuredId =
+    cached?.structuredSession.sessionId ?? (isOrcaSessionId(ref.id) ? ref.id : null)
   if (structuredId) {
-    const target: RuntimeClientTarget = runtimeEnvironmentId
-      ? { kind: 'environment', environmentId: runtimeEnvironmentId }
-      : { kind: 'local' }
-    try {
-      const history = await callStructuredAgentSession<AgentSessionHistoryResult>(
-        target,
-        'agentSession.history',
-        { sessionId: structuredId, direction: 'tail', limit: HISTORY_TAIL_LIMIT }
-      )
-      if (history.ok) {
-        messages = extractJournalMessages(history.page.items)
-      }
-    } catch {
-      // Fall back to cached preview messages if structured history is unreachable.
-    }
+    const target = cached
+      ? structuredAgentSessionTargetForHost(cached.executionHostId)
+      : runtimeEnvironmentId
+        ? { kind: 'environment' as const, environmentId: runtimeEnvironmentId }
+        : { kind: 'local' as const }
+    messages = target ? await readMentionHistory(target, structuredId) : []
   }
 
   if (messages.length === 0 && cached) {
@@ -178,6 +201,7 @@ export function resolvePtySessionMentions(text: string): string {
   const payloads: ForkSessionContextPayload[] = refs.map((ref) => {
     const key = sessionMentionKey(ref.agent, ref.id)
     const cached = lookupForkMentionSession(ref.agent, ref.id)
+    const messages = cached ? prefetchedPtyHistory.get(cached) : undefined
     return {
       key,
       agent: ref.agent,
@@ -189,7 +213,7 @@ export function resolvePtySessionMentions(text: string): string {
       model: cached?.model ?? null,
       updatedAt: cached?.updatedAt ?? cached?.modifiedAt ?? null,
       messageCount: cached?.messageCount,
-      messages: cached ? fallbackPreviewMessages(cached) : [],
+      messages: messages?.length ? messages : cached ? fallbackPreviewMessages(cached) : [],
       transcriptPath: cached?.filePath || null
     }
   })

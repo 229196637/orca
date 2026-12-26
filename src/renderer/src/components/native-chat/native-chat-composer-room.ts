@@ -35,7 +35,10 @@ import {
 } from './composer/pickers/use-native-chat-mention-files'
 import { useNativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
 import { nativeChatMentionChatOptions } from './composer/pickers/NativeChatMentionChatList'
-import { isForkSpacedMentionQuery } from '../../../../shared/fork/composer-mentions/mention-query-router' // [orca-fork:composer-mentions]
+import {
+  isForkExclusiveMentionQuery,
+  isForkSpacedMentionQuery
+} from '../../../../shared/fork/composer-mentions/mention-query-router' // [orca-fork:composer-mentions]
 import { hasCachedForkTitleMatch } from '@/fork/composer-mentions/session-mention-registry' // [orca-fork:composer-mentions]
 import type { NativeChatMentionToken } from './composer/editor/native-chat-composer-input'
 
@@ -106,20 +109,24 @@ export function useNativeChatComposerMentions(
   })
   // Back from a bot's chats, the bots show for the `@query` they were found by.
   const query = drill.parent?.query ?? typedQuery
-  const opened = query !== null && !ownRoom ? botChatRoom?.opened : undefined
+  const forkScoped = !drill.parent && query !== null && isForkExclusiveMentionQuery(query) // [orca-fork:composer-mentions]
+  const opened = query !== null && !forkScoped && !ownRoom ? botChatRoom?.opened : undefined
   useEffect(() => {
     opened?.()
   }, [opened])
   const recent = useNativeChatRecentMentions()
   // A query with a space names a bot; file names never hold one.
-  const fileQuery = query !== null && /\s/.test(query) ? null : query
+  const fileQuery = forkScoped || (query !== null && /\s/.test(query)) ? null : query // [orca-fork:composer-mentions]
   const workspaceFiles = useNativeChatMentionFiles({
     ...files,
     query: room && !room.withFiles ? null : fileQuery
   })
   const ranked = useMemo(
-    () => (room && query !== null ? rankNativeChatRoomMembers(room.mentions, query, recent) : null),
-    [room, query, recent]
+    () =>
+      room && query !== null && !forkScoped
+        ? rankNativeChatRoomMembers(room.mentions, query, recent)
+        : null,
+    [room, query, recent, forkScoped] // [orca-fork:composer-mentions]
   )
   const pickable = useMemo(
     () => ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
@@ -171,8 +178,9 @@ export function useNativeChatComposerMentions(
     [replies, label]
   )
   const chats = useMemo(
-    () => (drillPicker ? { picker: drillPicker, drill } : undefined),
-    [drillPicker, drill]
+    () =>
+      query !== null && !forkScoped && drillPicker ? { picker: drillPicker, drill } : undefined, // [orca-fork:composer-mentions]
+    [drillPicker, drill, forkScoped, query]
   )
   const roomContext = useMemo<ContextType<typeof NativeChatRoomContext>>(
     () =>

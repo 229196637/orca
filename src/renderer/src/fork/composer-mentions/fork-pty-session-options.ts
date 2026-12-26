@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -11,10 +11,10 @@ export type ForkPtySessionOptionsEntry = {
 
 const EMPTY_ENTRY: ForkPtySessionOptionsEntry = { surface: null, snapshot: [] }
 const entries = new Map<string, ForkPtySessionOptionsEntry>()
-const listeners = new Set<() => void>()
+const listeners = new Map<string, Set<() => void>>()
 
-function emit(): void {
-  for (const listener of listeners) {
+function emit(terminalTabId: string): void {
+  for (const listener of listeners.get(terminalTabId) ?? []) {
     listener()
   }
 }
@@ -30,13 +30,13 @@ export function usePublishForkPtySessionOptions(
       return
     }
     entries.set(terminalTabId, { surface, snapshot })
-    emit()
+    emit(terminalTabId)
   }, [snapshot, surface, terminalTabId])
 
   useEffect(
     () => () => {
       if (entries.delete(terminalTabId)) {
-        emit()
+        emit(terminalTabId)
       }
     },
     [terminalTabId]
@@ -47,17 +47,26 @@ export function useForkPtySessionOptions(
   terminalTabId: string,
   enabled: boolean
 ): ForkPtySessionOptionsEntry {
-  return useSyncExternalStore(
-    (onStoreChange) => {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
       if (!enabled) {
         return () => {}
       }
-      listeners.add(onStoreChange)
+      const bucket = listeners.get(terminalTabId) ?? new Set()
+      listeners.set(terminalTabId, bucket)
+      bucket.add(onStoreChange)
       return () => {
-        listeners.delete(onStoreChange)
+        bucket.delete(onStoreChange)
+        if (bucket.size === 0) {
+          listeners.delete(terminalTabId)
+        }
       }
     },
-    () => (enabled ? (entries.get(terminalTabId) ?? EMPTY_ENTRY) : EMPTY_ENTRY),
-    () => EMPTY_ENTRY
+    [enabled, terminalTabId]
   )
+  const snapshot = useCallback(
+    () => (enabled ? (entries.get(terminalTabId) ?? EMPTY_ENTRY) : EMPTY_ENTRY),
+    [enabled, terminalTabId]
+  )
+  return useSyncExternalStore(subscribe, snapshot, () => EMPTY_ENTRY)
 }

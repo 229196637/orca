@@ -1,12 +1,12 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { ForkMentionSession } from '../../../../shared/fork/composer-mentions/session-mention-ranking'
 import { sessionMentionKey } from '../../../../shared/fork/composer-mentions/session-mention-token'
-import { cleanForkSessionTitle } from '../../../../shared/fork/composer-mentions/session-title-formatter'
 
 const MAX_REGISTRY_ENTRIES = 500
-const sessionRegistry = new Map<string, AiVaultSession>()
+const sessionRegistry = new Map<string, ForkMentionSession>()
+let sessionTitles: readonly string[] = []
 const modelLabelRegistry = new Set<string>()
 
-function touchEntry(key: string, session: AiVaultSession): void {
+function touchEntry(key: string, session: ForkMentionSession): void {
   if (sessionRegistry.has(key)) {
     sessionRegistry.delete(key)
   }
@@ -20,41 +20,26 @@ function touchEntry(key: string, session: AiVaultSession): void {
   }
 }
 
-export function registerForkMentionSessions(sessions: readonly AiVaultSession[]): void {
-  for (const session of sessions) {
-    touchEntry(sessionMentionKey(session.agent, session.sessionId), session)
-    if (
-      session.structuredSession?.sessionId &&
-      session.structuredSession.sessionId !== session.sessionId
-    ) {
-      touchEntry(
-        sessionMentionKey(
-          session.structuredSession.agent ?? session.agent,
-          session.structuredSession.sessionId
-        ),
-        session
-      )
-    }
-  }
+export function registerForkSessionTitles(titles: readonly string[]): void {
+  sessionTitles = titles.slice(0, MAX_REGISTRY_ENTRIES).map((title) => title.toLowerCase())
 }
 
-export function registerForkMentionSession(session: AiVaultSession): void {
-  registerForkMentionSessions([session])
+export function registerForkMentionSession(session: ForkMentionSession): void {
+  touchEntry(sessionMentionKey(session.agent, session.structuredSession.sessionId), session)
+  touchEntry(sessionMentionKey(session.agent, session.sessionId), session)
 }
 
-export function lookupForkMentionSession(agent: string, id: string): AiVaultSession | undefined {
+export function lookupForkMentionSession(
+  agent: string,
+  id: string
+): ForkMentionSession | undefined {
   return sessionRegistry.get(sessionMentionKey(agent, id))
 }
 
 export function registerForkModelLabels(labels: readonly string[]): void {
-  for (const label of labels) {
-    const trimmed = label.trim()
-    if (trimmed) {
-      modelLabelRegistry.add(trimmed.toLowerCase())
-    }
-  }
-  if (modelLabelRegistry.size > 200) {
-    modelLabelRegistry.clear()
+  modelLabelRegistry.clear()
+  for (const label of labels.slice(0, MAX_REGISTRY_ENTRIES)) {
+    modelLabelRegistry.add(label.trim().toLowerCase())
   }
 }
 
@@ -65,11 +50,7 @@ export function hasCachedForkTitleMatch(query: string): boolean {
     return false
   }
   const trailingSpace = /\s$/.test(query)
-  for (const session of sessionRegistry.values()) {
-    const title = cleanForkSessionTitle(session).trim().toLowerCase()
-    if (!title) {
-      continue
-    }
+  for (const title of sessionTitles) {
     if (trailingSpace && title === normalized) {
       return false
     }

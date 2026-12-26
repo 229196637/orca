@@ -24,24 +24,24 @@ import {
   type ComposerAutocomplete
 } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import {
-  decodeForkModelValue,
-  decodeForkSessionValue,
   encodeForkModelValue,
   encodeForkSessionValue,
   isForkSpacedMentionQuery,
   parseForkMentionQuery
 } from '../../../../shared/fork/composer-mentions/mention-query-router'
 import { sessionMentionToken } from '../../../../shared/fork/composer-mentions/session-mention-token'
-import type { ForkModelMentionCandidate } from '../../../../shared/fork/composer-mentions/model-mention-ranking'
+import { rankForkModelCandidates } from '../../../../shared/fork/composer-mentions/model-mention-ranking'
+import { forkModelBrowseMode } from '../../../../shared/fork/composer-mentions/model-mention-sections'
+import { rankForkMentionSessions } from '../../../../shared/fork/composer-mentions/session-mention-ranking'
 import type {
   ForkComposerMentionsContextValue,
   ForkComposerMentionsProviderState
 } from './ForkComposerMentionsContext'
-import type { ForkCrossProviderModelSnapshot } from './ForkCrossProviderModelProbe'
-import { useForkPtySessionOptions } from './fork-pty-session-options'
+import type { ForkModelMentionSnapshot } from './ForkModelMentionSource'
+import type { ForkSessionMentionSourceProps } from './ForkSessionMentionSource'
 import { hasCachedForkTitleMatch, registerForkMentionSession } from './session-mention-registry'
-import { applyForkModelMention, useForkModelMentions } from './use-fork-model-mentions'
-import { useForkSessionMentions, type ForkSessionMentionEntry } from './use-fork-session-mentions'
+import { applyForkModelMention } from './model-mention-candidates'
+import { prefetchPtySessionMention } from './resolve-session-mention-prompt'
 
 export type ForkComposerPickerMeta = {
   agent: AgentType
@@ -53,11 +53,7 @@ export type ForkComposerPickerMeta = {
   structuredTransport?: NativeChatStructuredComposerTransport
 }
 
-const EMPTY_CROSS_PROVIDER: ForkCrossProviderModelSnapshot = {
-  entries: [],
-  loading: false,
-  initialized: false
-}
+const EMPTY_MAP = new Map<never, never>()
 
 function removeMentionTokenFromDraft(
   meta: ForkComposerPickerMeta,
@@ -111,139 +107,110 @@ export function useNativeChatComposerMentions(
   const agent: AgentType = meta?.agent ?? 'claude'
   const caret = options.caret ?? draft.length
 
-  const isDrilledBotChats = upstream.activeIndex !== null
-  const isMentionOpen = upstream.autocomplete.mode === 'mention' && !isDrilledBotChats
-  const rawQuery =
-    !isDrilledBotChats && upstream.autocomplete.mode === 'mention'
-      ? upstream.autocomplete.query
-      : ''
-  const parsed = useMemo(() => parseForkMentionQuery(rawQuery), [rawQuery])
+  const parsed =
+    upstream.autocomplete.mode === 'mention' && upstream.activeIndex === null
+      ? parseForkMentionQuery(upstream.autocomplete.query)
+      : null
+  const scope = parsed?.scope
+  const filter = parsed?.filter ?? ''
+  const sessionsEnabled = scope === 'all' || scope === 'session'
+  const modelsEnabled = scope === 'all' || scope === 'model'
+  const modelMode = modelsEnabled ? forkModelBrowseMode(scope, filter) : null
+  const [sessionState, setSessions] =
+    useState<Parameters<ForkSessionMentionSourceProps['onSnapshot']>[0]>(null)
+  const [modelState, setModels] = useState<ForkModelMentionSnapshot | null>(null)
+  const {
+    listed: upstreamListed,
+    roomContext,
+    handleKey: upstreamHandleKey,
+    chooseMention: upstreamChooseMention
+  } = upstream
+  const members = roomContext?.mentions
+  const agents = roomContext?.agents
+  const modelsLoading = modelsEnabled && (!modelState || modelState.loading)
+  const sessionsLoading = sessionsEnabled && (!sessionState || sessionState.loading)
+  const modelsByValue = useMemo(() => {
+    if (!modelMode || modelState?.mode !== modelMode) {
+      return EMPTY_MAP
+    }
+    const cap = scope === 'model' ? Infinity : filter.trim() ? 20 : 30
+    const items = rankForkModelCandidates(modelState.candidates, filter, cap)
+    return new Map(items.map((item) => [encodeForkModelValue(item.key), item]))
+  }, [filter, modelMode, modelState, scope])
+  const sessionsByValue = useMemo(() => {
+    if (!sessionState || (scope !== 'all' && scope !== 'session')) {
+      return EMPTY_MAP
+    }
+    const items = rankForkMentionSessions(sessionState.index, scope, filter)
+    return new Map(items.map((item) => [encodeForkSessionValue(item.key), item]))
+  }, [filter, scope, sessionState])
 
-  const sessionsEnabled = isMentionOpen && parsed.scope !== 'model' && parsed.scope !== 'files-only'
-  const modelsEnabled = isMentionOpen && parsed.scope !== 'session' && parsed.scope !== 'files-only'
-
-  const ptyOptions = useForkPtySessionOptions(
-    options.terminalTabId,
-    modelsEnabled && !structuredTransport
-  )
-  const sessionOptionsSurface = structuredTransport?.optionsSurface ?? ptyOptions.surface
-  const sessionOptionsSnapshot = structuredTransport?.optionSnapshot ?? ptyOptions.snapshot
-
-  const [crossProvider, setCrossProvider] =
-    useState<ForkCrossProviderModelSnapshot>(EMPTY_CROSS_PROVIDER)
-  const handleCrossProviderSnapshot = useCallback((next: ForkCrossProviderModelSnapshot) => {
-    setCrossProvider(next)
-  }, [])
-
-  const sessionState = useForkSessionMentions({
-    enabled: sessionsEnabled,
-    scope: parsed.scope,
-    filter: parsed.filter,
-    terminalTabId: options.terminalTabId,
-    structuredWorktreeId: structuredTransport?.worktreeId ?? options.structuredWorktreeId,
-    runtimeEnvironmentId: structuredTransport?.runtimeEnvironmentId,
-    activeSessionId: structuredTransport?.sessionId
-  })
-
-  const pickedSelection = structuredTransport?.harnessSwitch?.pickedTargetSelection
-  const modelState = useForkModelMentions({
-    enabled: modelsEnabled,
-    scope: parsed.scope,
-    filter: parsed.filter,
-    activeAgent: agent,
-    sessionOptionsSurface,
-    sessionOptionsSnapshot,
-    crossProviderEntries: crossProvider.entries,
-    crossProviderLoading: crossProvider.loading,
-    crossProviderInitialized: crossProvider.initialized,
-    pickedTargetAgent: pickedSelection?.agent,
-    pickedTargetModel: pickedSelection?.options?.model
-  })
-
-  const modelsByValue = useMemo(
-    () => new Map(modelState.items.map((item) => [encodeForkModelValue(item.key), item])),
-    [modelState.items]
-  )
-  const sessionsByValue = useMemo(
-    () => new Map(sessionState.items.map((item) => [encodeForkSessionValue(item.key), item])),
-    [sessionState.items]
-  )
-
-  const listed = useMemo<NativeChatMentionFiles>(() => {
-    if (!isMentionOpen || parsed.scope === 'files-only') {
-      return upstream.listed
+  const listed = useMemo<NativeChatMentionFiles | null>(() => {
+    if (!scope || scope === 'files-only') {
+      return null
     }
     const modelValues = Array.from(modelsByValue.keys())
     const sessionValues = Array.from(sessionsByValue.keys())
-    if (parsed.scope === 'model') {
-      return { files: modelValues, loading: modelState.loading, failed: false }
+    if (scope === 'model') {
+      return { files: modelValues, loading: modelsLoading, failed: false }
     }
-    if (parsed.scope === 'session') {
-      return { files: sessionValues, loading: sessionState.loading, failed: false }
+    if (scope === 'session') {
+      return { files: sessionValues, loading: sessionsLoading, failed: false }
     }
-    const upstreamFiles = upstream.listed.files
-    const { listed: headCount } = groupNativeChatMentionValues(
-      upstreamFiles,
-      upstream.roomContext?.mentions,
-      upstream.roomContext?.agents
-    )
-    const forkValues =
-      parsed.boost === 'session'
-        ? [...sessionValues, ...modelValues]
-        : [...modelValues, ...sessionValues]
+    const upstreamFiles = upstreamListed.files
+    const { listed: headCount } = groupNativeChatMentionValues(upstreamFiles, members, agents)
+    const forkValues = [...modelValues, ...sessionValues]
     return {
       files: [
         ...upstreamFiles.slice(0, headCount),
         ...forkValues,
         ...upstreamFiles.slice(headCount)
       ],
-      loading: upstream.listed.loading || sessionState.loading || modelState.loading,
-      failed: upstream.listed.failed && forkValues.length === 0
+      loading: upstreamListed.loading || sessionsLoading || modelsLoading,
+      failed: upstreamListed.failed && forkValues.length === 0
     }
   }, [
-    isMentionOpen,
-    modelState.loading,
+    agents,
+    members,
+    modelsLoading,
     modelsByValue,
-    parsed.boost,
-    parsed.scope,
-    sessionState.loading,
+    scope,
+    sessionsLoading,
     sessionsByValue,
-    upstream.listed,
-    upstream.roomContext
+    upstreamListed
   ])
 
   const { completeMention } = picker
   const chooseMention = useCallback(
     (value: string) => {
-      if (decodeForkModelValue(value) !== null) {
-        const candidate: ForkModelMentionCandidate | undefined = modelsByValue.get(value)
-        if (candidate && meta) {
-          removeMentionTokenFromDraft(meta, draft, caret)
-          applyForkModelMention({
-            candidate,
-            activeAgent: agent,
-            sessionOptionsSurface,
-            harnessSwitch: structuredTransport?.harnessSwitch
+      const candidate = modelsByValue.get(value)
+      if (candidate && meta) {
+        removeMentionTokenFromDraft(meta, draft, caret)
+        applyForkModelMention({
+          candidate,
+          activeAgent: agent,
+          sessionOptionsSurface: modelState?.surface ?? null,
+          harnessSwitch: structuredTransport?.harnessSwitch
+        })
+        return
+      }
+      const entry = sessionsByValue.get(value)
+      if (entry) {
+        registerForkMentionSession(entry.session)
+        if (!structuredTransport) {
+          prefetchPtySessionMention(entry.session)
+        }
+        completeMention(
+          '',
+          sessionMentionToken({
+            agent: entry.session.agent,
+            id: entry.session.structuredSession.sessionId,
+            title: entry.displayTitle
           })
-          return
-        }
+        )
+        return
       }
-      if (decodeForkSessionValue(value) !== null) {
-        const entry: ForkSessionMentionEntry | undefined = sessionsByValue.get(value)
-        if (entry) {
-          registerForkMentionSession(entry.session)
-          completeMention(
-            '',
-            sessionMentionToken({
-              agent: entry.session.agent,
-              id: entry.session.sessionId,
-              title: entry.displayTitle
-            })
-          )
-          return
-        }
-      }
-      upstream.chooseMention(value)
+      upstreamChooseMention(value)
     },
     [
       agent,
@@ -252,58 +219,71 @@ export function useNativeChatComposerMentions(
       draft,
       meta,
       modelsByValue,
-      sessionOptionsSurface,
+      modelState?.surface,
       sessionsByValue,
-      structuredTransport?.harnessSwitch,
-      upstream
+      structuredTransport,
+      upstreamChooseMention
     ]
   )
 
-  const contextValue = useMemo<ForkComposerMentionsContextValue>(
-    () => ({
-      modelsByValue,
-      sessionsByValue,
-      scope: parsed.scope,
-      boost: parsed.boost,
-      loading: sessionState.loading || modelState.loading,
-      modelsLoading: modelState.loading
-    }),
-    [
-      modelState.loading,
-      modelsByValue,
-      parsed.boost,
-      parsed.scope,
-      sessionState.loading,
-      sessionsByValue
-    ]
+  const contextValue = useMemo<ForkComposerMentionsContextValue | null>(
+    () =>
+      !scope || scope === 'files-only'
+        ? null
+        : {
+            modelsByValue,
+            sessionsByValue,
+            scope,
+            loading: sessionsLoading || modelsLoading,
+            modelsLoading
+          },
+    [modelsLoading, modelsByValue, scope, sessionsLoading, sessionsByValue]
   )
 
-  const harnessSwitch = structuredTransport?.harnessSwitch ?? null
   const forkProviderState = useMemo<ForkComposerMentionsProviderState>(
     () => ({
       contextValue,
-      mountCrossProviderProbe: modelsEnabled && harnessSwitch !== null,
-      harnessSwitch,
-      sessionOptionsSnapshot,
-      onCrossProviderSnapshot: handleCrossProviderSnapshot
+      sessions: sessionsEnabled
+        ? {
+            terminalTabId: options.terminalTabId,
+            structuredWorktreeId: structuredTransport?.worktreeId ?? options.structuredWorktreeId,
+            runtimeEnvironmentId: structuredTransport?.runtimeEnvironmentId,
+            activeSessionId: structuredTransport?.sessionId,
+            onSnapshot: setSessions
+          }
+        : null,
+      models: modelMode
+        ? {
+            terminalTabId: options.terminalTabId,
+            agent,
+            mode: modelMode,
+            optionsSurface: structuredTransport?.optionsSurface,
+            liveOptions: structuredTransport?.optionSnapshot,
+            harnessSwitch: structuredTransport?.harnessSwitch,
+            onSnapshot: setModels
+          }
+        : null
     }),
     [
       contextValue,
-      handleCrossProviderSnapshot,
-      harnessSwitch,
-      modelsEnabled,
-      sessionOptionsSnapshot
+      agent,
+      modelMode,
+      options.structuredWorktreeId,
+      options.terminalTabId,
+      sessionsEnabled,
+      structuredTransport
     ]
   )
 
   const handleKey = useCallback(
     (event: KeyboardEvent<HTMLElement>, activeSuggestion: number): boolean =>
-      isMentionOpen && (parsed.scope === 'model' || parsed.scope === 'session')
-        ? false
-        : upstream.handleKey(event, activeSuggestion),
-    [isMentionOpen, parsed.scope, upstream]
+      scope === 'model' || scope === 'session' ? false : upstreamHandleKey(event, activeSuggestion),
+    [scope, upstreamHandleKey]
   )
 
+  if (!listed) {
+    return upstream
+  }
   return {
     ...upstream,
     listed,

@@ -31,11 +31,9 @@ export function NativeChatComposerRoomProvider({
       </NativeChatRoomContext.Provider>
     </NativeChatComposerHostOfflineContext>
   )
-  return mentions.forkProviderState ? (
+  return (
     <ForkComposerMentionsProvider state={mentions.forkProviderState}>
       {inner}
     </ForkComposerMentionsProvider>
-  ) : (
-    inner
   ) // [orca-fork:composer-mentions]
 }
