@@ -24,6 +24,7 @@ import {
   type ForkMentionSession
 } from '../../../../shared/fork/composer-mentions/session-mention-ranking'
 import { registerForkSessionTitles } from './session-mention-registry'
+import { useForkOrcaSessionNames } from './use-fork-orca-session-names'
 
 type SessionSnapshot = {
   index: ReturnType<typeof indexForkMentionSessions>
@@ -149,16 +150,19 @@ export const ForkSessionMentionSource = memo(function ForkSessionMentionSource({
   }, [host, memory, profile, request, requestKey])
 
   const history = memory ?? (saved?.key === requestKey ? saved.rows : EMPTY_HISTORY)
-  const index = useMemo(() => {
+  const sessions = useMemo(() => {
     const historyById = new Map(history.map((row) => [row.structuredSession.sessionId, row]))
     const live = nativeTabs.flatMap((tab) => {
       const cached = historyById.get(tab.entityId)
-      return cached
-        ? [{ ...cached, title: tab.customLabel || cached.title }]
-        : nativeSession(tab, host)
+      return cached ? [cached] : nativeSession(tab, host)
     })
-    return indexForkMentionSessions([...live, ...history], worktreeId, activeSessionId)
-  }, [activeSessionId, history, host, nativeTabs, worktreeId])
+    return [...live, ...history]
+  }, [history, host, nativeTabs])
+  const namedSessions = useForkOrcaSessionNames(nativeTabs, sessions, host)
+  const index = useMemo(
+    () => indexForkMentionSessions(namedSessions, worktreeId, activeSessionId),
+    [activeSessionId, namedSessions, worktreeId]
+  )
 
   const loading = index.length === 0 && Boolean(profile) && !memory && saved?.key !== requestKey
   useLayoutEffect(() => {

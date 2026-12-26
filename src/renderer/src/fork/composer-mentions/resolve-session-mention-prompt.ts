@@ -1,9 +1,7 @@
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { AgentSessionHistoryResult } from '../../../../shared/agent-session/agent-session-wire'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { readAiVaultSessionHandoffResult } from '../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import { aiVaultAgentLabel } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { ForkMentionSession } from '../../../../shared/fork/composer-mentions/session-mention-ranking'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,7 +16,6 @@ import {
   sessionMentionsAt,
   type ForkSessionMentionRef
 } from '../../../../shared/fork/composer-mentions/session-mention-token'
-import { cleanForkSessionTitle } from '../../../../shared/fork/composer-mentions/session-title-formatter'
 import { lookupForkMentionSession } from './session-mention-registry'
 
 const HISTORY_TAIL_LIMIT = 20
@@ -128,7 +125,6 @@ async function buildAsyncPayload(
 ): Promise<ForkSessionContextPayload> {
   const key = sessionMentionKey(ref.agent, ref.id)
   const cached = lookupForkMentionSession(ref.agent, ref.id)
-  const agentLabel = cached ? aiVaultAgentLabel(cached.agent) : formatAgentTypeLabel(ref.agent)
   let messages: ForkSessionMessage[] = []
   let transcriptPath: string | null = cached?.filePath || null
 
@@ -152,15 +148,9 @@ async function buildAsyncPayload(
 
   return {
     key,
-    agent: ref.agent,
-    agentLabel,
-    id: ref.id,
-    title: cached ? cleanForkSessionTitle(cached) : ref.title,
+    title: ref.title,
     cwd: cached?.cwd ?? null,
     branch: cached?.branch ?? null,
-    model: cached?.model ?? null,
-    updatedAt: cached?.updatedAt ?? cached?.modifiedAt ?? null,
-    messageCount: cached?.messageCount,
     messages,
     transcriptPath
   }
@@ -204,15 +194,9 @@ export function resolvePtySessionMentions(text: string): string {
     const messages = cached ? prefetchedPtyHistory.get(cached) : undefined
     return {
       key,
-      agent: ref.agent,
-      agentLabel: cached ? aiVaultAgentLabel(cached.agent) : formatAgentTypeLabel(ref.agent),
-      id: ref.id,
-      title: cached ? cleanForkSessionTitle(cached) : ref.title,
+      title: ref.title,
       cwd: cached?.cwd ?? null,
       branch: cached?.branch ?? null,
-      model: cached?.model ?? null,
-      updatedAt: cached?.updatedAt ?? cached?.modifiedAt ?? null,
-      messageCount: cached?.messageCount,
       messages: messages?.length ? messages : cached ? fallbackPreviewMessages(cached) : [],
       transcriptPath: cached?.filePath || null
     }

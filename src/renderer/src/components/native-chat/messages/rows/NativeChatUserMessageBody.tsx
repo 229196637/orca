@@ -4,6 +4,10 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
+import {
+  ForkSessionContextDisclosure,
+  splitForkSessionContext
+} from '@/fork/composer-mentions/ForkSessionContextDisclosure' // [orca-fork:composer-mentions]
 
 export function NativeChatUserMessageBody({
   messageId,
@@ -23,16 +27,17 @@ export function NativeChatUserMessageBody({
   stagedScope?: string | null
   onRefolded?: () => void
 }): React.JSX.Element {
+  const reference = splitForkSessionContext(drawnMarkdown ?? markdown) // [orca-fork:composer-mentions]
   return (
     <NativeChatUserMessageFold
       messageId={messageId}
-      markdown={markdown}
+      markdown={reference?.prompt ?? markdown} // [orca-fork:composer-mentions]
       onRefolded={onRefolded}
       // List numbers hang into the bubble's padding; clipping at the text edge cut them off.
       className="-mx-3.5 px-3.5"
     >
       <NativeChatTextAttachments
-        content={drawnMarkdown ?? markdown}
+        content={reference?.prompt ?? drawnMarkdown ?? markdown}
         structured={structuredAttachments}
         runtimeContext={runtimeContext}
         stagedScope={stagedScope}
@@ -48,6 +53,7 @@ export function NativeChatUserMessageBody({
           />
         )}
       />
+      <ForkSessionContextDisclosure messageId={messageId} reference={reference} />
     </NativeChatUserMessageFold>
   )
 }

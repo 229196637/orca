@@ -16,9 +16,7 @@ export function ForkSessionMentionPill({ node, selected }: NodeViewProps): React
   const id = String(node.attrs.id ?? '')
   const cached = lookupForkMentionSession(agent, id)
   const rawTitle = String(node.attrs.title ?? id)
-  const title = cached
-    ? cleanForkSessionTitle(cached)
-    : cleanForkSessionTitle({ title: rawTitle, sessionId: id })
+  const title = cleanForkSessionTitle({ title: rawTitle, sessionId: id })
   const agentLabel = agent ? formatAgentTypeLabel(agent) : 'Session'
   const detailParts = [
     agentLabel,

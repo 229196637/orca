@@ -3,9 +3,12 @@ import {
   aiVaultAgentLabel,
   isAiVaultSessionResumableContent
 } from '../../ai-vault/contracts/ai-vault-types'
-import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
+import { normalizeRuntimePathSeparators } from '../../file-access/cross-platform-path'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import { cleanForkSessionTitle } from './session-title-formatter'
+import {
+  formatForkSessionDisplayName,
+  type ForkSessionDisplayName
+} from './session-title-formatter'
 import { sessionMentionKey } from './session-mention-token'
 import type { ForkMentionScope } from './mention-query-router'
 
@@ -25,7 +28,10 @@ export type ForkMentionSession = Pick<
   | 'previewMessages'
   | 'lastUserPrompt'
   | 'firstUserPrompt'
-> & { structuredSession: NonNullable<AiVaultSession['structuredSession']> }
+> & {
+  structuredSession: NonNullable<AiVaultSession['structuredSession']>
+  orcaName?: ForkSessionDisplayName
+}
 
 export type ForkSessionMentionEntry = {
   key: string
@@ -72,19 +78,17 @@ export function indexForkMentionSessions(
       continue
     }
     seen.add(id)
-    const displayTitle = cleanForkSessionTitle(session)
     const agentLabel = aiVaultAgentLabel(session.agent)
     const folderLabel = session.cwd
-      ? (normalizeRuntimePathForComparison(session.cwd).split('/').findLast(Boolean) ?? null)
+      ? (normalizeRuntimePathSeparators(session.cwd).split('/').findLast(Boolean) ?? null)
       : null
+    const displayTitle = formatForkSessionDisplayName(session.orcaName, id, folderLabel)
     const title = displayTitle.toLowerCase()
     const location = [session.branch, folderLabel].join('\0').toLowerCase()
     indexed.push({
       title,
       location,
-      search: [title, location, session.agent, agentLabel, session.lastUserPrompt]
-        .join('\0')
-        .toLowerCase(),
+      search: [title, location, session.agent, agentLabel].join('\0').toLowerCase(),
       entry: {
         key: sessionMentionKey(session.agent, id),
         displayTitle,

@@ -7,6 +7,26 @@ export type ForkSessionTitleSource = {
   sessionId?: string
 }
 
+export type ForkSessionDisplayName = {
+  workspace?: string | null
+  tab?: string | null
+  number?: number
+}
+
+export function formatForkSessionDisplayName(
+  name: ForkSessionDisplayName | undefined,
+  sessionId: string,
+  folder?: string | null
+): string {
+  const workspace = (name?.workspace || folder)?.replace(/\s+/g, ' ').trim()
+  const tab = name?.tab?.replace(/\s+/g, ' ').trim()
+  if (!workspace) {
+    return tab || `Orca 会话 · ${sessionId.slice(0, 8)}`
+  }
+  const suffix = tab || (name?.number ? `会话 ${name.number}` : '')
+  return suffix && suffix !== workspace ? `${workspace} · ${suffix}` : workspace
+}
+
 const WORKER_PREAMBLE_RE =
   /^\s*you are working inside orca\b|you are a dispatched worker\b|===\s*task\s*===/i
 const TASK_SECTION_RE = /===\s*task\s*===\s*([\s\S]+)/i
