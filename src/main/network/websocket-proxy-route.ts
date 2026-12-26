@@ -10,6 +10,8 @@ import {
 import { onProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 import { resolveConfiguredOrSystemProxyEnv } from './system-proxy-child-env'
 import { safeDefaultProxySession } from './system-proxy-lookup-cache'
+// [orca-fork:windows-system-proxy]
+import { resolveWindowsSystemProxyEnvFallback } from '../fork/windows-system-proxy'
 
 // Data dials follow their control within seconds: one lookup serves them all, and a proxy
 // change (settings or a new session policy) starts over at once.
@@ -36,7 +38,13 @@ export async function lookupWebSocketRoute(target: URL): Promise<WebSocketRoute 
     resolved = null
   }
   const proxy = resolveEnvProxyUrlForWebSocket(target, resolved?.env ?? process.env)
-  return proxy ? { proxy, directFallback: resolved?.source === 'system' } : null
+  if (proxy) {
+    return { proxy, directFallback: resolved?.source === 'system' }
+  }
+  // [orca-fork:windows-system-proxy]
+  const fallback = resolveWindowsSystemProxyEnvFallback(process.env)
+  const winProxy = fallback.fromSystem ? resolveEnvProxyUrlForWebSocket(target, fallback.env) : null
+  return winProxy ? { proxy: winProxy, directFallback: true } : null
 }
 
 export function createCachedWebSocketRouteResolver(

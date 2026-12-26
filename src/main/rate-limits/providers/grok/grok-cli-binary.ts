@@ -14,6 +14,8 @@ import { hostShellEnvironment } from '../../../runtime/agent-session/environment
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { getGrokHome } from './grok-auth'
 import { grokHelpListsSubcommand } from './grok-usage-result'
+// [orca-fork:windows-system-proxy]
+import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 
 const GROK_HELP_TIMEOUT_MS = 2_000
 const GROK_MAX_OUTPUT_BYTES = 64 * 1024
@@ -99,10 +101,12 @@ async function tryCachedBinary(
     return { kind: 'probe-failed' }
   }
   if (info && info.mtimeMs === cachedBinary.mtimeMs && info.size === cachedBinary.size) {
+    // [orca-fork:windows-system-proxy]
+    const rawEnv: NodeJS.ProcessEnv = { ...cachedBinary.baseEnv, GROK_HOME: getGrokHome() }
     return {
       kind: 'ok',
       program: cachedBinary.program,
-      env: { ...cachedBinary.baseEnv, GROK_HOME: getGrokHome() },
+      env: withConfiguredProxyEnv(rawEnv) ?? rawEnv,
       cwd,
       capabilities: cachedBinary.capabilities
     }
@@ -133,7 +137,9 @@ export async function resolveGrokBinary(
   if (signal.aborted) {
     return { kind: 'probe-failed' }
   }
-  const env: NodeJS.ProcessEnv = { ...baseEnv, GROK_HOME: getGrokHome() }
+  // [orca-fork:windows-system-proxy]
+  const rawEnv: NodeJS.ProcessEnv = { ...baseEnv, GROK_HOME: getGrokHome() }
+  const env: NodeJS.ProcessEnv = withConfiguredProxyEnv(rawEnv) ?? rawEnv
   inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
   const program =
     (await (options.resolveCommand ?? resolveCommandOnLocalPath)('grok', {

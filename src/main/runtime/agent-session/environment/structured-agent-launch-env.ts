@@ -1,5 +1,6 @@
 import { withoutFullAccessEnv } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
-import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
+// [orca-fork:windows-system-proxy]
+import { buildEffectiveLaunchProxyEnv } from '../../../fork/windows-system-proxy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
@@ -39,7 +40,8 @@ export function structuredAgentLaunchEnv(
     scopedAccountEnv,
     platform
   )
-  return { ...buildLaunchProxyEnv(settings, explicit, platform), ...explicit }
+  // [orca-fork:windows-system-proxy]
+  return { ...buildEffectiveLaunchProxyEnv(settings, explicit, { platform }), ...explicit }
 }
 
 /** The same overlay for a launch that has no account binding yet. */

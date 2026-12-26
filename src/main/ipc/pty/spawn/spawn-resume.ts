@@ -1,7 +1,6 @@
-import {
-  buildConfiguredProxyEnv,
-  buildLaunchProxyEnv
-} from '../../../../shared/network/network-proxy'
+import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
+// [orca-fork:windows-system-proxy]
+import { buildEffectiveLaunchProxyEnv } from '../../../fork/windows-system-proxy'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import {
   captureSavedResumeCleanup,
@@ -55,7 +54,10 @@ export async function prepareSavedPtyResume(
       // The daemon's host env already mirrors agent proxy overrides into both spellings.
       if (ctx.isDaemonHostSpawn) {
         const overrides = buildLaunchProxyEnv(undefined, facts.launchConfig?.agentEnv)
-        const defaults = buildConfiguredProxyEnv(ctx.deps.getSettings?.())
+        // [orca-fork:windows-system-proxy]
+        const defaults = buildEffectiveLaunchProxyEnv(ctx.deps.getSettings?.(), undefined, {
+          isWsl: Boolean(ctx.expectedWslDistro)
+        })
         const env = ctx.spawnOptions.env
         for (const [key, value] of Object.entries(overrides)) {
           if (env[key] === value) {

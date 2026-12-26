@@ -17,6 +17,9 @@ import {
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import type { LoginCancellation } from './codex-login-types'
 import { hasOAuthDenialText, signInError } from '../../telemetry/account-sign-in-telemetry'
+// [orca-fork:windows-system-proxy]
+import { readNetworkProxySettings } from '../../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { buildEffectiveLaunchProxyEnv } from '../../fork/windows-system-proxy'
 
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
@@ -49,7 +52,13 @@ export async function copyCodexLoginLink(options: {
         command,
         args,
         cliPath: wsl ? null : command,
-        env: wsl ? undefined : { CODEX_HOME: home },
+        // [orca-fork:windows-system-proxy]
+        env: wsl
+          ? undefined
+          : {
+              ...buildEffectiveLaunchProxyEnv(readNetworkProxySettings(), undefined),
+              CODEX_HOME: home
+            },
         timeoutMs: options.timeoutMs,
         signal: controller.signal,
         onNotification(method, params) {

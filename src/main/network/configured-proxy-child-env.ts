@@ -5,6 +5,11 @@ import {
   PROXY_ENV_KEYS
 } from '../../shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+// [orca-fork:windows-system-proxy]
+import {
+  applyWindowsSystemProxyFallback,
+  MANDATORY_PROXY_BYPASS_RULES
+} from '../fork/windows-system-proxy'
 
 export const GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS = new Set(['socks:', 'socks4:'])
 const PROXY_URL_KEYS = new Set(PROXY_ENV_KEYS.map((key) => key.toLowerCase()))
@@ -102,13 +107,18 @@ export function withConfiguredProxyEnv(
   const proxyEnv = buildConfiguredProxyEnv(settings)
   const proxyUrl = proxyEnv.HTTPS_PROXY
   if (!proxyUrl || GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS.has(new URL(proxyUrl).protocol)) {
-    return env
+    // [orca-fork:windows-system-proxy]
+    return !proxyUrl ? applyWindowsSystemProxyFallback(env, platform) : env
   }
   const baseEnv = env ?? process.env
   if (hasAnyInheritedProxyEnv(baseEnv)) {
     return env
   }
-  return applyProxyEnvToChild(baseEnv, proxyUrl, proxyEnv.NO_PROXY.split(',').filter(Boolean), {
+  // [orca-fork:windows-system-proxy]
+  const extraBypass = proxyEnv.NO_PROXY
+    ? proxyEnv.NO_PROXY.split(',').filter(Boolean)
+    : [...MANDATORY_PROXY_BYPASS_RULES]
+  return applyProxyEnvToChild(baseEnv, proxyUrl, extraBypass, {
     platform
   })
 }

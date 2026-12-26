@@ -41,6 +41,8 @@ import {
 } from './codex-app-server-spawn'
 import { codexUnavailable, stoppedWslHomeRefusal } from './codex-rate-limit-unavailable'
 import { readUnselectedSystemDefaultCodexUsage } from './codex-usage-routing'
+// [orca-fork:windows-system-proxy]
+import { buildEffectiveLaunchProxyEnv } from '../../../fork/windows-system-proxy'
 
 const RPC_TIMEOUT_MS = 10_000
 const REDEEM_RPC_TIMEOUT_MS = 20_000
@@ -124,10 +126,19 @@ export async function consumeCodexRateLimitResetCredit(options: {
         if (refusal) {
           throw new Error(refusal.error ?? 'WSL distro is stopped')
         }
+        // [orca-fork:windows-system-proxy]
+        const envOverride = isWslHome
+          ? undefined
+          : {
+              ...process.env,
+              ...buildEffectiveLaunchProxyEnv(options.networkProxySettings, undefined),
+              ...(codexHomePath ? { CODEX_HOME: codexHomePath } : {})
+            }
         return runCodexAppServerProbe(
           {
             codexHomePath,
             networkProxySettings: options.networkProxySettings,
+            ...(envOverride ? { envOverride } : {}),
             rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
           },
           (ctx) => consumeCodexResetCreditViaRpc({ ...ctx, idempotencyKey: options.idempotencyKey })

@@ -5,10 +5,9 @@ import {
   CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import {
-  buildConfiguredProxyEnv,
-  type NetworkProxySettings
-} from '../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+// [orca-fork:windows-system-proxy]
+import { buildEffectiveLaunchProxyEnv } from '../../fork/windows-system-proxy'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
@@ -185,7 +184,8 @@ export function claudeLoginEnv(
   networkProxySettings: NetworkProxySettings | undefined
 ): NodeJS.ProcessEnv {
   return {
-    ...buildConfiguredProxyEnv(networkProxySettings),
+    // [orca-fork:windows-system-proxy]
+    ...buildEffectiveLaunchProxyEnv(networkProxySettings, undefined),
     CLAUDE_CONFIG_DIR: configDir,
     ...(browser ? { BROWSER: browser } : {})
   }

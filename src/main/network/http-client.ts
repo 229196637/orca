@@ -8,6 +8,8 @@ import {
 import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 import { directFetchWithOsTrust } from './node-system-ca'
+// [orca-fork:windows-system-proxy]
+import { resolveWindowsSystemProxyEnvFallback } from '../fork/windows-system-proxy'
 
 /** Desktop uses Chromium proxy/TLS state without ambient session cookies (use fetchFromPartition for isolated cookie jars); headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
@@ -75,11 +77,13 @@ async function fetchThroughNodeProxy(
 
 const nodeHttpClient: MainHttpClient = {
   fetch: (url, init) => {
+    // [orca-fork:windows-system-proxy]
+    const { env } = resolveWindowsSystemProxyEnvFallback(process.env)
     if (init?.beforeSend) {
       const { beforeSend, ...requestInit } = init
-      return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)
+      return fetchWithNodeEnvProxy(url, requestInit, env, beforeSend)
     }
-    return fetchWithNodeEnvProxy(url, init)
+    return fetchWithNodeEnvProxy(url, init, env)
   },
   appliesConfiguredProxy: false,
   fetchThroughProxy: fetchThroughNodeProxy,
