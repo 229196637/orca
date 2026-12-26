@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
@@ -59,26 +59,33 @@ export function useForkOrcaSessionNames(
     const target = structuredAgentSessionTargetForHost(host)
     return target && getStructuredAgentSessionStatusFeed(target)
   }, [host])
-  const readUserNames = useMemo(() => {
-    let revision: number | undefined
-    let names: readonly (string | null)[] = []
-    return () => {
-      const next = feed?.getNamingRevision()
-      if (revision !== next) {
-        revision = next
-        const snapshot = feed?.getNamingSnapshot()
-        names = sessions.map(({ structuredSession }) => {
-          const name = snapshot?.get(structuredSession.sessionId)
-          return name?.conversationNameSource === 'user' &&
-            isAgentSessionConversationName(name.conversationName)
-            ? name.conversationName
-            : null
-        })
+  const subscribeToNames = useCallback(
+    (listener: () => void) => {
+      if (!feed) {
+        return noSubscription()
       }
-      return names
-    }
-  }, [feed, sessions])
-  const userNames = useAppViewExternalStore(feed?.subscribe ?? noSubscription, readUserNames)
+      let revision = feed.getNamingRevision()
+      return feed.subscribe(() => {
+        const next = feed.getNamingRevision()
+        if (revision !== next) {
+          revision = next
+          listener()
+        }
+      })
+    },
+    [feed]
+  )
+  const selectUserNames = useShallow((source: typeof feed) => {
+    const names = source?.getNamingSnapshot()
+    return sessions.map(({ structuredSession }) => {
+      const name = names?.get(structuredSession.sessionId)
+      return name?.conversationNameSource === 'user' &&
+        isAgentSessionConversationName(name.conversationName)
+        ? name.conversationName
+        : null
+    })
+  })
+  const userNames = useAppViewExternalStore(subscribeToNames, () => selectUserNames(feed))
   return useMemo(() => {
     const workspaceById = new Map(workspaceIds.map((id, index) => [id, workspaces[index]]))
     const tabById = new Map(tabs.map((tab) => [tab.entityId, tab]))
