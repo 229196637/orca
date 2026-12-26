@@ -23574,6 +23574,8 @@
         "locked": "輸入正被另一台裝置佔用。",
         "placeholder": "隨心輸入，@ 引用檔案，/ 使用命令",
         "loadingFiles": "正在載入檔案...",
+        "forkMentionModels": "模型",
+        "forkMentionSessions": "對話",
         "noFiles": "沒有符合的檔案",
         "noBots": "沒有 bot",
         "noBotsMatch": "沒有符合「{{query}}」的 bot",
@@ -24352,6 +24354,7 @@
       "messageNotSent": "訊息未傳送",
       "userMessage": {
         "showFull": "顯示完整訊息",
+        "forkReferencedSessions": "已引用 Orca 對話：{{titles}}",
         "showLess": "收合"
       },
       "visualUnavailable": "視覺化不可用",

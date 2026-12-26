@@ -2,6 +2,7 @@ import { ChevronRight, MessageSquareText } from 'lucide-react'
 import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { useNativeChatDisclosure } from '@/components/native-chat/messages/disclosure/native-chat-disclosure-store'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
   splitForkSessionContext,
@@ -27,6 +28,7 @@ function SessionContextDetails({
   messageId: string
   reference: ForkSessionContextEnvelope
 }): React.JSX.Element {
+  const t = useTranslate()
   const { open, setOpen } = useNativeChatDisclosure(`fork-session-context:${messageId}`, false)
   const id = useId()
   return (
@@ -42,7 +44,13 @@ function SessionContextDetails({
       >
         <MessageSquareText aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 wrap-anywhere">
-          已引用 Orca 会话：{reference.titles.join('、')}
+          {t(
+            'components.native-chat.userMessage.forkReferencedSessions',
+            'Referenced Orca sessions: {{titles}}',
+            {
+              titles: reference.titles.join(' · ')
+            }
+          )}
         </span>
         <ChevronRight aria-hidden className={cn('size-3.5 shrink-0', open && 'rotate-90')} />
       </Button>

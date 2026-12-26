@@ -23604,6 +23604,8 @@
         "locked": "Input is held by another device.",
         "placeholder": "Ask anything, @ to mention files, / for commands",
         "loadingFiles": "Loading files...",
+        "forkMentionModels": "Models",
+        "forkMentionSessions": "Sessions",
         "noFiles": "No matching files",
         "noBots": "No bots",
         "noBotsMatch": "No bots match \"{{query}}\"",
@@ -24380,6 +24382,7 @@
       "messageNotSent": "Message not sent",
       "userMessage": {
         "showFull": "Show full message",
+        "forkReferencedSessions": "Referenced Orca sessions: {{titles}}",
         "showLess": "Show less"
       },
       "visualUnavailable": "Visualization unavailable",

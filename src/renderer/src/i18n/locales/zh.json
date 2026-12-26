@@ -22238,6 +22238,8 @@
         "locked": "输入正被另一台设备占用",
         "placeholder": "随心输入，@ 引用文件，/ 使用命令",
         "loadingFiles": "正在加载文件...",
+        "forkMentionModels": "模型",
+        "forkMentionSessions": "会话",
         "noFiles": "没有匹配的文件",
         "noBots": "没有 bots",
         "noBotsMatch": "没有与“{{query}}”匹配的 bots",
@@ -23084,6 +23086,7 @@
       "messageNotSent": "消息未发送",
       "userMessage": {
         "showFull": "显示完整消息",
+        "forkReferencedSessions": "已引用 Orca 会话：{{titles}}",
         "showLess": "收起"
       },
       "queuedMessages": {

@@ -11,6 +11,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PickerGroupHeading } from '@/components/native-chat/NativeChatPickerGroupHeading'
 import { PickerOptionButton } from '@/components/native-chat/composer/pickers/NativeChatPickerParts'
+import { useTranslate } from '@/i18n/use-translate'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { ForkMentionScope } from '../../../../shared/fork/composer-mentions/mention-query-router'
 import type { ForkModelMentionCandidate } from '../../../../shared/fork/composer-mentions/model-mention-ranking'
@@ -81,6 +82,7 @@ function ForkGroupHeading({
   kind: 'models' | 'sessions'
   loading?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground">
       {kind === 'models' ? (
@@ -88,7 +90,11 @@ function ForkGroupHeading({
       ) : (
         <MessageSquareText aria-hidden className="size-3" />
       )}
-      <span>{kind === 'models' ? '模型 · Models' : '会话 · Sessions'}</span>
+      <span>
+        {kind === 'models'
+          ? t('components.native-chat.composer.forkMentionModels', 'Models')
+          : t('components.native-chat.composer.forkMentionSessions', 'Sessions')}
+      </span>
       {loading ? <LoadingSpinner className="ml-auto size-3" /> : null}
     </div>
   )
